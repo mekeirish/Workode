@@ -5,10 +5,181 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Cloudflare Workers Studio</title>
 <style>
+    :root {
+        --cy: 34 211 238;
+        --or: 251 146 60;
+        --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    }
+
     @media (max-width: 767px) {
         [data-panel]:not(.panel-active) { display: none; }
         body > .max-w-5xl { padding-top: 1rem; padding-bottom: 1rem; }
         body > .max-w-5xl > .grid { margin-bottom: 0; }
+        body.pb-12 { padding-bottom: 0; }
+    }
+
+    /* Fond */
+    body.bg-slate-900 {
+        background-color: #04070d;
+        -webkit-tap-highlight-color: transparent;
+    }
+    body::before {
+        content: '';
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background-image:
+            radial-gradient(ellipse 80% 45% at 50% -8%, rgb(var(--cy) / .12), transparent 65%),
+            radial-gradient(ellipse 60% 40% at 100% 100%, rgb(var(--or) / .08), transparent 65%),
+            linear-gradient(rgb(var(--cy) / .035) 1px, transparent 1px),
+            linear-gradient(90deg, rgb(var(--cy) / .035) 1px, transparent 1px);
+        background-size: auto, auto, 32px 32px, 32px 32px;
+    }
+    ::selection { background: rgb(var(--or) / .35); }
+
+    /* En-tête */
+    body header {
+        border-bottom-color: transparent;
+        background-image: linear-gradient(90deg, transparent, rgb(var(--cy) / .6), rgb(var(--or) / .6), transparent);
+        background-size: 100% 1px;
+        background-repeat: no-repeat;
+        background-position: bottom;
+    }
+    body header h1 {
+        background-image: linear-gradient(90deg, #fb923c 0%, #fdba74 45%, #22d3ee 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        color: transparent;
+        letter-spacing: .02em;
+    }
+    #status-badge {
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+        box-shadow: 0 0 14px -5px currentColor;
+    }
+    #status-badge::before {
+        content: '';
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        margin-right: .4rem;
+        vertical-align: middle;
+        border-radius: 9999px;
+        background: currentColor;
+        box-shadow: 0 0 8px currentColor;
+    }
+    #status-badge.text-emerald-300::before { animation: cf-pulse 2s ease-in-out infinite; }
+    @keyframes cf-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+
+    /* Cartes et fenêtres */
+    body div.bg-slate-800,
+    body section.bg-slate-800,
+    body details.bg-slate-800 {
+        background-image: linear-gradient(180deg, rgba(17, 28, 48, .93), rgba(8, 14, 28, .96));
+        border-color: rgb(var(--cy) / .2);
+        box-shadow:
+            inset 0 1px 0 rgb(var(--cy) / .18),
+            0 10px 30px -12px rgba(0, 0, 0, .75),
+            0 0 26px -16px rgb(var(--cy) / .5);
+    }
+    body details > summary { list-style: none; }
+    body details > summary::-webkit-details-marker { display: none; }
+    body details > summary::after {
+        content: '›';
+        float: right;
+        color: rgb(var(--cy) / .8);
+        transform: rotate(90deg);
+        transition: transform .2s ease;
+    }
+    body details[open] > summary::after { transform: rotate(-90deg); }
+
+    /* Libellés techniques */
+    body .uppercase {
+        font-family: var(--mono);
+        letter-spacing: .08em;
+    }
+
+    /* Champs */
+    body input.bg-slate-900,
+    body textarea.bg-slate-900,
+    body select.bg-slate-900 {
+        background-color: rgba(2, 6, 14, .88);
+        box-shadow: inset 0 1px 3px rgba(0, 0, 0, .65);
+    }
+    body input.bg-slate-900:not(.border-red-500),
+    body textarea.bg-slate-900,
+    body select.bg-slate-900 {
+        border-color: rgb(var(--cy) / .2);
+    }
+    body input.bg-slate-900:focus,
+    body textarea.bg-slate-900:focus,
+    body select.bg-slate-900:focus {
+        border-color: rgb(var(--or));
+        box-shadow: 0 0 0 3px rgb(var(--or) / .18), 0 0 18px -4px rgb(var(--or) / .5);
+        outline: none;
+    }
+
+    /* Boutons */
+    body button { transition: transform .08s ease, box-shadow .2s ease, background-color .2s ease; }
+    body button:active { transform: scale(.98); }
+    body button.bg-orange-600 {
+        background-image: linear-gradient(135deg, #f97316, #ea580c);
+        box-shadow: 0 0 0 1px rgb(var(--or) / .55), 0 6px 20px -6px rgba(249, 115, 22, .75);
+    }
+    body button.bg-emerald-600 {
+        background-image: linear-gradient(135deg, #10b981, #059669);
+        box-shadow: 0 0 0 1px rgba(16, 185, 129, .5), 0 6px 20px -6px rgba(16, 185, 129, .7);
+    }
+    body button.bg-blue-600 {
+        background-image: linear-gradient(135deg, #3b82f6, #2563eb);
+        box-shadow: 0 0 0 1px rgba(59, 130, 246, .5), 0 6px 20px -6px rgba(59, 130, 246, .7);
+    }
+    body button.bg-slate-700 {
+        box-shadow: inset 0 0 0 1px rgb(var(--cy) / .18);
+    }
+    body button.bg-slate-700:hover {
+        box-shadow: inset 0 0 0 1px rgb(var(--cy) / .45), 0 0 16px -6px rgb(var(--cy) / .6);
+    }
+
+    /* Cartes de Workers */
+    body [data-worker-row] {
+        border-left: 2px solid rgb(var(--cy) / .45);
+    }
+    body [data-worker-row]:hover {
+        border-color: rgb(var(--cy) / .5);
+        background-color: rgba(15, 30, 50, .75);
+        box-shadow: 0 0 20px -10px rgb(var(--cy) / .7);
+    }
+    body [data-badges-wrap]:not(:has(span)) { display: none; }
+
+    /* Barre du bas */
+    #bottom-nav {
+        background: linear-gradient(180deg, rgba(8, 14, 28, .93), rgba(3, 6, 12, .98));
+        border-top: 1px solid rgb(var(--cy) / .25);
+        box-shadow: 0 -8px 30px -10px rgb(var(--cy) / .3);
+    }
+    #bottom-nav [data-nav].text-orange-400 { text-shadow: 0 0 12px rgb(var(--or) / .65); }
+    #bottom-nav [data-nav].border-orange-500 { box-shadow: 0 -6px 16px -8px rgb(var(--or) / .85); }
+
+    /* Console */
+    body div.bg-black {
+        background-image: linear-gradient(180deg, rgba(0, 0, 0, .96), rgba(2, 8, 6, .96));
+        border-color: rgba(52, 211, 153, .25);
+        box-shadow: inset 0 0 40px -20px rgba(52, 211, 153, .35), 0 0 24px -14px rgba(52, 211, 153, .5);
+    }
+
+    /* Barres de défilement */
+    * { scrollbar-width: thin; scrollbar-color: rgb(var(--cy) / .35) transparent; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgb(var(--cy) / .3); border-radius: 9999px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+
+    @media (prefers-reduced-motion: reduce) {
+        * { animation: none !important; transition: none !important; }
     }
 </style>
     <!-- Tailwind CSS -->
@@ -86,31 +257,35 @@
         <span>Realtimer Full</span>
     </button>
 </div>
-    <p class="text-[11px] text-slate-500 mb-2 leading-relaxed">
-        <span title="Actif : au moins une invocation sur les 30 derniers jours">🟢</span> actif
-        <span class="mx-1 text-slate-700">·</span>
-        <span title="Activité inconnue : données d'invocation indisponibles, mais un point d'entrée existe">🟡</span> inconnu
-        <span class="mx-1 text-slate-700">·</span>
-        <span title="Inactif probable : aucune invocation et aucun point d'entrée sur 30 jours">⚪</span> inactif (30 j)
-    </p>
+<p class="text-[11px] text-slate-500 mb-2 leading-relaxed">
+    <span title="Actif : au moins une invocation sur les 30 derniers jours">🟢</span> actif
+    <span class="mx-1 text-slate-700">·</span>
+    <span title="Activité inconnue : données d'invocation indisponibles, mais un point d'entrée existe">🟡</span> inconnu
+    <span class="mx-1 text-slate-700">·</span>
+    <span title="Inactif probable : aucune invocation et aucun point d'entrée sur 30 jours">⚪</span> inactif (30 j)
+    <span class="mx-1 text-slate-700">|</span>
+    🗄️ KV <span class="mx-1 text-slate-700">·</span> 🧮 D1 <span class="mx-1 text-slate-700">·</span> 🪣 R2 <span class="mx-1 text-slate-700">·</span> 🔐 secrets <span class="mx-1 text-slate-700">·</span> 🔤 variables
+</p>
     <select id="pwa-filter" onchange="applyPwaFilter()" class="hidden w-full mb-3 bg-slate-900 border border-slate-700 rounded-lg px-3 py-3 text-base focus:outline-none focus:border-orange-500"></select>
-    <div id="workers-list" class="space-y-2 lg:max-h-[60vh] lg:overflow-y-auto lg:pr-1">
-        <p class="text-slate-500 text-sm italic">Connectez-vous pour voir vos workers.</p>
-    </div>
+<div id="workers-list" class="space-y-1.5 overflow-y-auto overscroll-contain pr-1 max-h-[55vh]">
+    <p class="text-slate-500 text-sm italic">Connectez-vous pour voir vos workers.</p>
+</div>
 </div>
 
             <!-- Éditeur -->
 <div id="editor-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm overflow-y-auto p-0 sm:p-4" onclick="if (event.target === this) closeEditor()">
     <div class="modal-panel bg-slate-800 w-full max-w-4xl mx-auto my-0 sm:my-8 md:rounded-xl shadow-2xl border border-slate-700 p-4 md:p-6">
-        <div class="sticky top-0 -mx-4 md:-mx-6 -mt-4 md:-mt-6 px-4 md:px-6 pt-4 md:pt-6 pb-3 mb-4 bg-slate-800 border-b border-slate-700 flex justify-between items-center gap-2 z-10 md:rounded-t-xl">
-            <h2 id="editor-title" class="text-base md:text-lg font-semibold text-slate-200 truncate">✏️ Éditeur de Worker</h2>
-            <button onclick="closeEditor()" class="shrink-0 w-10 h-10 flex items-center justify-center bg-slate-700 hover:bg-slate-600 active:bg-slate-600 text-slate-200 rounded-lg text-lg" title="Fermer">✕</button>
-        </div>
+<div class="sticky top-0 -mx-4 md:-mx-6 -mt-4 md:-mt-6 px-4 md:px-6 pt-4 md:pt-6 pb-3 mb-4 bg-slate-800 border-b border-slate-700 flex justify-between items-center gap-2 z-10 md:rounded-t-xl">
+    <h2 id="editor-title" class="min-w-0 flex-1 text-base md:text-lg font-semibold text-slate-200 truncate">✏️ Éditeur de Worker</h2>
+    <span id="editor-dirty-badge" class="hidden shrink-0 px-2 py-0.5 text-[11px] rounded-full border"></span>
+    <button onclick="closeEditor()" class="shrink-0 w-10 h-10 flex items-center justify-center bg-slate-700 hover:bg-slate-600 active:bg-slate-600 text-slate-200 rounded-lg text-lg" title="Fermer">✕</button>
+</div>
         
         <div class="mb-4">
             <label class="block text-xs uppercase tracking-wider text-slate-400 mb-1">Nom du Script (ex: mon-api)</label>
             <input type="text" id="worker-name" placeholder="nom-du-worker" autocapitalize="off" autocomplete="off" spellcheck="false" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 md:px-4 py-3 md:py-2 text-base md:text-sm focus:outline-none focus:border-orange-500 font-mono">
         </div>
+<div id="worker-badges" class="-mt-2 mb-4 flex flex-wrap gap-1.5"></div>
 
         <div class="mb-4 flex-grow flex flex-col">
             <label class="block text-xs uppercase tracking-wider text-slate-400 mb-1">Code Source JavaScript (Modules ES)</label>
@@ -5404,7 +5579,7 @@ try {
 
         const row = document.createElement('div');
         row.dataset.workerRow = worker.id;
-        row.className = "p-2.5 md:p-3 bg-slate-900/60 rounded-lg border border-slate-700/50 hover:border-slate-600 active:border-orange-600/50 cursor-pointer transition";
+        row.className = "px-2.5 py-2 bg-slate-900/60 rounded-lg border border-slate-700/50 hover:border-slate-600 active:border-orange-600/50 cursor-pointer transition";
         row.onclick = () => loadWorkerCode(worker.id);
 
         const topRow = document.createElement('div');
@@ -5412,20 +5587,21 @@ try {
 
         const statusEl = document.createElement('span');
         statusEl.dataset.workerActivity = worker.id;
-        statusEl.className = "shrink-0 w-6 h-6 flex items-center justify-center text-xs text-slate-500";
+        statusEl.className = "shrink-0 w-5 h-5 flex items-center justify-center text-xs text-slate-500";
         statusEl.textContent = '⏳';
         statusEl.title = 'Analyse en cours…';
         topRow.appendChild(statusEl);
 
         const nameEl = document.createElement('p');
-        nameEl.className = "min-w-0 flex-1 font-medium text-sm text-slate-200 break-all leading-tight";
+        nameEl.className = "min-w-0 flex-1 font-mono text-[13px] font-medium text-slate-100 truncate";
         nameEl.textContent = worker.id;
+        nameEl.title = worker.id;
         topRow.appendChild(nameEl);
 
         const reportBtn = document.createElement('button');
         reportBtn.textContent = '📋';
         reportBtn.title = 'Rapport IA';
-        reportBtn.className = "shrink-0 w-10 h-10 flex items-center justify-center text-base bg-sky-600/20 text-sky-300 active:bg-sky-600/40 rounded-lg";
+        reportBtn.className = "shrink-0 w-8 h-8 flex items-center justify-center text-sm bg-sky-600/20 text-sky-300 active:bg-sky-600/40 rounded-md";
         reportBtn.onclick = (e) => {
             e.stopPropagation();
             copyWorkerReport(worker.id, reportBtn);
@@ -5435,7 +5611,7 @@ try {
         row.appendChild(topRow);
 
         const metaEl = document.createElement('div');
-        metaEl.className = "flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-xs text-slate-500";
+        metaEl.className = "flex flex-wrap items-center gap-x-2.5 mt-0.5 text-[11px] leading-4 text-slate-500";
 
         const dateEl = document.createElement('span');
         dateEl.textContent = `Maj: ${new Date(worker.modified_on).toLocaleDateString()}`;
@@ -5449,19 +5625,32 @@ try {
 
         row.appendChild(metaEl);
 
+        const badgesWrap = document.createElement('div');
+        badgesWrap.dataset.badgesWrap = '1';
+        badgesWrap.className = "flex flex-wrap items-center gap-1 mt-1";
+
+        const bindEl = document.createElement('div');
+        bindEl.dataset.workerBindings = worker.id;
+        bindEl.className = "contents";
+        badgesWrap.appendChild(bindEl);
+
         const pwaEl = document.createElement('div');
         pwaEl.dataset.workerPwa = worker.id;
-        pwaEl.className = "flex flex-wrap gap-1 mt-1.5 empty:hidden";
-        row.appendChild(pwaEl);
+        pwaEl.className = "contents";
+        badgesWrap.appendChild(pwaEl);
+
+        row.appendChild(badgesWrap);
 
         listContainer.appendChild(row);
         renderWorkerPwaBadges(worker.id);
+        renderWorkerBindingBadges(worker.id);
     });
 
     wsState.workerNames = scriptNames.slice();
     checkWorkersActivity(scriptNames);
     loadWorkersPwas(scriptNames);
     loadWorkersLastInvocation(scriptNames);
+    loadWorkersBindings(scriptNames);
 
 } catch (err) {
     console.error("Erreur Fetch Workers :", err.message);
@@ -6319,6 +6508,316 @@ try {
     );
 }
         }
+const BADGE_STYLES = {
+    kv: 'bg-cyan-900/30 text-cyan-300 border-cyan-700/50',
+    d1: 'bg-blue-900/30 text-blue-300 border-blue-700/50',
+    r2: 'bg-teal-900/30 text-teal-300 border-teal-700/50',
+    secret: 'bg-amber-900/30 text-amber-300 border-amber-700/50',
+    var: 'bg-emerald-900/30 text-emerald-300 border-emerald-700/50',
+    other: 'bg-pink-900/30 text-pink-300 border-pink-700/50',
+    cron: 'bg-orange-900/30 text-orange-300 border-orange-700/50',
+    pwa: 'bg-violet-900/40 text-violet-300 border-violet-700/50',
+    info: 'bg-slate-800 text-slate-400 border-slate-700',
+    warn: 'bg-red-900/30 text-red-300 border-red-700/50'
+};
+const BADGE_ICONS = {
+    kv: '🗄️',
+    d1: '🧮',
+    r2: '🪣',
+    secret: '🔐',
+    var: '🔤',
+    other: '🔗',
+    cron: '⏰',
+    pwa: '📱',
+    info: '',
+    warn: '⚠️'
+};
+const uiState = { indicatorTimer: null, badgeKey: '', fitTimer: null, bindInfo: {} };
+function makeBadge(kind, text, options = {}) {
+    const clickable = typeof options.onClick === 'function';
+    const el = document.createElement(clickable ? 'button' : 'span');
+    if (clickable) {
+        el.type = 'button';
+        el.onclick = (e) => {
+            e.stopPropagation();
+            options.onClick();
+        };
+    }
+
+    const style = BADGE_STYLES[options.warn ? 'warn' : kind] || BADGE_STYLES.info;
+    const size = options.compact ? 'px-1.5 py-0 text-[10px]' : 'px-2 py-0.5 text-[11px]';
+    el.className = `inline-block ${size} leading-4 rounded-md border font-mono truncate max-w-[14rem] align-middle ${style}`;
+
+    const icon = options.icon !== undefined ? options.icon : (BADGE_ICONS[kind] || '');
+    el.textContent = icon ? `${icon} ${text}` : text;
+    if (options.title) el.title = options.title;
+    return el;
+}
+function scrollToSection(id) {
+    return () => {
+        const el = document.getElementById(id);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+}
+function collectEditorBadges() {
+    const items = [];
+    const currentName = document.getElementById('worker-name').value.trim();
+
+    kvBindings.forEach(binding => {
+        const name = (binding.name || '').trim() || '(sans nom)';
+        const ns = kvNamespaces.find(n => n.id === binding.namespace_id);
+        let title = `KV ${name} : aucun namespace choisi`;
+        if (ns) title = `KV ${name} → ${ns.title}`;
+        else if (binding.namespace_id) title = `KV ${name} → ${binding.namespace_id}`;
+        items.push({ kind: 'kv', text: name, warn: !binding.namespace_id, title: title, target: 'kv-bindings-list' });
+    });
+
+    ['d1', 'r2_bucket'].forEach(type => {
+        extraBindings.filter(b => b.type === type).forEach(binding => {
+            const isD1 = type === 'd1';
+            const name = (binding.name || '').trim() || '(sans nom)';
+            const resource = (binding.resource || '').trim();
+            let resourceLabel = resource;
+            if (isD1) {
+                const db = d1Databases.find(d => d.id === resource);
+                if (db) resourceLabel = db.name;
+            }
+            const title = resource
+                ? `${isD1 ? 'D1' : 'R2'} ${name} → ${resourceLabel}`
+                : `${isD1 ? 'D1' : 'R2'} ${name} : aucune ressource choisie`;
+            items.push({ kind: isD1 ? 'd1' : 'r2', text: name, warn: !resource, title: title, target: 'extra-bindings-list' });
+        });
+    });
+
+    secretNames.forEach(name => {
+        items.push({ kind: 'secret', text: name, title: `Secret ${name} (valeur masquée)`, target: 'secrets-list' });
+    });
+    pendingSecrets.filter(name => !secretNames.includes(name)).forEach(name => {
+        items.push({ kind: 'secret', text: name, warn: true, title: `Secret ${name} : valeur à saisir`, target: 'secrets-list' });
+    });
+
+    varBindings.forEach(variable => {
+        const name = (variable.name || '').trim();
+        if (!name) return;
+        const value = String(variable.text ?? '');
+        const short = value.length > 16 ? value.slice(0, 16) + '…' : value;
+        items.push({
+            kind: 'var',
+            text: short ? `${name} = ${short}` : name,
+            title: `Variable ${name} = ${JSON.stringify(value)}`,
+            target: 'vars-list'
+        });
+    });
+
+    (kvState.otherBindings || []).forEach(binding => {
+        items.push({ kind: 'other', text: binding.name || binding.type, title: `Liaison ${binding.type} : ${binding.name}` });
+    });
+
+    if (items.length === 0) {
+        items.push({ kind: 'info', icon: '∅', text: 'aucune liaison', title: 'Aucune liaison KV, D1, R2, variable ou secret' });
+    }
+
+    if (currentName && cronState.name === currentName && cronState.list.length > 0) {
+        items.push({
+            kind: 'cron',
+            text: cronState.list.length > 1 ? `${cronState.list.length} crons` : cronState.list[0],
+            title: cronState.list.join('\n'),
+            target: 'wa-crons'
+        });
+    }
+
+    const pwaInput = document.getElementById('worker-pwas');
+    parsePwaNames(pwaInput ? pwaInput.value : '').forEach(name => {
+        items.push({ kind: 'pwa', text: name, title: `PWA liée : ${name}`, target: 'worker-pwas' });
+    });
+
+    if (kvState.compatibilityDate) {
+        const flags = kvState.compatibilityFlags || [];
+        items.push({
+            kind: 'info',
+            icon: '📅',
+            text: kvState.compatibilityDate,
+            title: 'Compatibility date' + (flags.length ? ' · flags : ' + flags.join(', ') : '')
+        });
+    }
+
+    if (kvState.loadFailed) {
+        items.push({
+            kind: 'info',
+            warn: true,
+            icon: '⚠️',
+            text: 'liaisons illisibles',
+            title: 'Les réglages existants du Worker n\'ont pas pu être lus'
+        });
+    }
+
+    return items;
+}
+function renderWorkerBadges() {
+    const container = document.getElementById('worker-badges');
+    if (!container) return;
+
+    const items = collectEditorBadges();
+    const key = JSON.stringify(items.map(item => [item.kind, item.text, !!item.warn, item.title]));
+    if (key === uiState.badgeKey) return;
+    uiState.badgeKey = key;
+
+    container.innerHTML = '';
+    items.forEach(item => {
+        container.appendChild(makeBadge(item.kind, item.text, {
+            warn: item.warn,
+            icon: item.icon,
+            title: item.title,
+            onClick: item.target ? scrollToSection(item.target) : null
+        }));
+    });
+}
+function updateEditorDirtyBadge() {
+    const el = document.getElementById('editor-dirty-badge');
+    const modal = document.getElementById('editor-modal');
+    if (!el || !modal || modal.classList.contains('hidden')) return;
+
+    const dirty = isEditorDirty();
+    el.className = 'shrink-0 px-2 py-0.5 text-[11px] rounded-full border ' + (dirty
+        ? 'bg-amber-900/30 text-amber-300 border-amber-700/50'
+        : 'bg-emerald-900/30 text-emerald-300 border-emerald-700/50');
+    el.textContent = dirty ? '● non déployé' : '✓ à jour';
+    el.title = dirty ? 'Modifications non déployées' : 'Aucune modification en attente';
+}
+function refreshEditorIndicators() {
+    const modal = document.getElementById('editor-modal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    renderWorkerBadges();
+    updateEditorDirtyBadge();
+}
+function scheduleEditorIndicators() {
+    clearTimeout(uiState.indicatorTimer);
+    uiState.indicatorTimer = setTimeout(refreshEditorIndicators, 80);
+}
+function initEditorIndicators() {
+    const modal = document.getElementById('editor-modal');
+    if (!modal) return;
+
+    const observer = new MutationObserver(scheduleEditorIndicators);
+    ['kv-bindings-list', 'vars-list', 'secrets-list', 'extra-bindings-list'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) observer.observe(el, { childList: true });
+    });
+    observer.observe(modal, { attributes: true, attributeFilter: ['class'] });
+
+    modal.addEventListener('input', scheduleEditorIndicators);
+    modal.addEventListener('change', scheduleEditorIndicators);
+
+    // Filet de sécurité : les changements faits par le code (valeurs remplies sans événement).
+    setInterval(refreshEditorIndicators, 1000);
+}
+function fitWorkersList() {
+    const list = document.getElementById('workers-list');
+    if (!list) return;
+
+    if (window.innerWidth >= 768) {
+        list.style.maxHeight = '65vh';
+        return;
+    }
+
+    const panel = list.closest('[data-panel]');
+    if (!panel || !panel.classList.contains('panel-active')) return;
+
+    const nav = document.getElementById('bottom-nav');
+    const spacer = nav ? nav.previousElementSibling : null;
+
+    const rect = list.getBoundingClientRect();
+    const spacerBottom = spacer ? spacer.getBoundingClientRect().bottom : rect.bottom;
+    const below = spacerBottom - rect.bottom;
+    const docTop = rect.top + window.scrollY;
+    const extra = nav && spacer ? Math.max(0, nav.offsetHeight - spacer.offsetHeight) : 0;
+
+    const height = window.innerHeight - docTop - below - extra;
+    list.style.maxHeight = Math.max(180, Math.round(height)) + 'px';
+}
+function scheduleFitWorkersList() {
+    clearTimeout(uiState.fitTimer);
+    uiState.fitTimer = setTimeout(fitWorkersList, 60);
+}
+function initWorkersFit() {
+    window.addEventListener('resize', scheduleFitWorkersList);
+    window.addEventListener('orientationchange', scheduleFitWorkersList);
+    window.addEventListener('load', scheduleFitWorkersList);
+
+    const panel = document.querySelector('[data-panel="workers"]');
+    if (panel) {
+        const observer = new MutationObserver(scheduleFitWorkersList);
+        observer.observe(panel, { attributes: true, attributeFilter: ['class'], childList: true, subtree: true });
+    }
+
+    scheduleFitWorkersList();
+}
+async function fetchWorkerBindingInfo(scriptName) {
+    const data = await cfRequest(`/workers/scripts/${scriptName}/settings`);
+    const info = { kv: [], d1: [], r2: [], secret: [], var: [], other: [] };
+
+    (data.result?.bindings || []).forEach(binding => {
+        if (binding.type === 'kv_namespace') info.kv.push(binding.name);
+        else if (binding.type === 'd1') info.d1.push(binding.name);
+        else if (binding.type === 'r2_bucket') info.r2.push(binding.name);
+        else if (binding.type === 'secret_text') info.secret.push(binding.name);
+        else if (binding.type === 'plain_text') info.var.push(binding.name);
+        else info.other.push(`${binding.type}:${binding.name}`);
+    });
+
+    return info;
+}
+function renderWorkerBindingBadges(scriptName) {
+    const all = document.querySelectorAll('[data-worker-bindings]');
+    const el = Array.from(all).find(x => x.dataset.workerBindings === scriptName);
+    if (!el) return;
+
+    el.innerHTML = '';
+    const info = uiState.bindInfo[scriptName];
+    if (!info) return;
+
+    const kinds = [
+        ['kv', 'KV'],
+        ['d1', 'D1'],
+        ['r2', 'R2'],
+        ['secret', 'Secrets'],
+        ['var', 'Variables'],
+        ['other', 'Autres liaisons']
+    ];
+
+    kinds.forEach(([kind, label]) => {
+        const names = info[kind];
+        if (!names || names.length === 0) return;
+        el.appendChild(makeBadge(kind, String(names.length), {
+            compact: true,
+            title: `${label} : ${names.join(', ')}`
+        }));
+    });
+}
+async function loadWorkersBindings(scriptNames) {
+    if (!scriptNames || scriptNames.length === 0) return;
+
+    let failures = 0;
+    const batchSize = 5;
+    for (let i = 0; i < scriptNames.length; i += batchSize) {
+        const batch = scriptNames.slice(i, i + batchSize);
+        await Promise.all(batch.map(async (name) => {
+            try {
+                uiState.bindInfo[name] = await fetchWorkerBindingInfo(name);
+            } catch (err) {
+                failures++;
+                uiState.bindInfo[name] = null;
+            }
+            renderWorkerBindingBadges(name);
+        }));
+    }
+
+    if (failures > 0) {
+        console.warn(`Liaisons indisponibles pour ${failures} Worker(s) (permission « Workers Scripts » requise sur le token).`);
+    }
+}
+initEditorIndicators();
+initWorkersFit();
     </script>
 </body>
 </html>
