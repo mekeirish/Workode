@@ -5759,6 +5759,7 @@ const AI_WORKER_PROMPT = [
     '8. CORS navigateur : OPTIONS + en-têtes CORS sur toutes les réponses, erreurs comprises.',
     '9. Robustesse : binding ou secret absent → pas de plantage.',
     '10. JSON strict : pas de virgule finale, pas de commentaires, pas de texte hors du bloc ```json.',
+    '11. Ressources neuves : les namespaces KV, bases D1 et buckets R2 sont créés neufs et vides pour ce Worker. Ne suppose aucune donnée existante. Avec D1, crée toi-même les tables au premier appel (CREATE TABLE IF NOT EXISTS, vérifié une seule fois par instance).',
     '',
     'Consignes d\'analyse :',
     '- La section CONTEXTE ci-dessous décrit l\'état actuel dans Workers Studio (nom, code, liaisons).',
@@ -5974,15 +5975,8 @@ async function applyAiWorkerJson(json) {
         console.warn('Préchargement des ressources incomplet :', err.message);
     }
 
-    if (kvNamespaces.length === 1) {
-        kvBindings.forEach(b => { if (!b.namespace_id) b.namespace_id = kvNamespaces[0].id; });
-    }
-    if (d1Databases.length === 1) {
-        extraBindings.forEach(b => { if (b.type === 'd1' && !b.resource) b.resource = d1Databases[0].id; });
-    }
-    if (r2Buckets.length === 1) {
-        extraBindings.forEach(b => { if (b.type === 'r2_bucket' && !b.resource) b.resource = r2Buckets[0].name; });
-    }
+    // Aucune ressource existante n'est rattachée automatiquement : même s'il n'y en a qu'une,
+    // elle appartient peut-être à un autre projet. Le choix se fait dans la modale ci-dessous.
 
     renderVarBindings();
     renderSecrets();
@@ -6000,15 +5994,32 @@ async function applyAiWorkerJson(json) {
     }
 
     manual.kv.forEach(({ index, namespace_id }) => {
-        if (kvBindings[index]) kvBindings[index].namespace_id = namespace_id;
+        if (namespace_id && kvBindings[index]) kvBindings[index].namespace_id = namespace_id;
     });
     manual.extra.forEach(({ index, resource }) => {
-        if (extraBindings[index]) extraBindings[index].resource = resource;
+        if (resource && extraBindings[index]) extraBindings[index].resource = resource;
     });
     Object.keys(manual.secrets || {}).forEach(name => {
         pendingSecretValues[name] = manual.secrets[name];
         if (!pendingSecrets.includes(name)) pendingSecrets.push(name);
     });
+
+    try {
+        const created = await createSetupResources(manual);
+        if (created.length > 0) {
+            console.success(`Ressources créées : ${created.join(', ')}.`);
+        }
+    } catch (err) {
+        renderKvBindings();
+        renderExtraBindings();
+        renderSecrets();
+        console.error('Création de ressource échouée :', err.message);
+        await uiAlert(
+            'Création impossible :\n' + err.message + '\n\nLe Worker reste dans l\'éditeur, sans être déployé. Les ressources déjà créées sont rattachées ; vérifie la permission « Edit » du token (KV, D1, R2), choisis la ressource manquante, puis clique sur « Déployer ».',
+            { error: true, title: '⚠️ Création échouée' }
+        );
+        return;
+    }
 
     renderKvBindings();
     renderExtraBindings();
@@ -6039,7 +6050,278 @@ async function applyAiWorkerJson(json) {
         );
     }
 }
-function showAiSetupModal() {
+const resourceUsageState = { byWorker: {} };
+async function loadResourceUsage(excludeName) {
+    const usage = { kv: {}, d1: {}, r2: {}, complete: true };
+    const exclude = String(excludeName || '').toLowerCase();
+    const maxAge = 10 * 60 * 1000;
+
+    let names = Array.isArray(wsState.workerNames) ? wsState.workerNames.slice() : [];
+    if (names.length === 0) {
+        try {
+            const data = await cfRequest('/workers/scripts');
+            names = (data.result || []).map(w => w.id);
+            wsState.workerNames = names.slice();
+        } catch (err) {
+            usage.complete = false;
+            return usage;
+        }
+    }
+
+    const stale = names.filter(name => {
+        const cached = resourceUsageState.byWorker[name];
+        return !cached || Date.now() - cached.at > maxAge;
+    });
+
+    if (stale.length > 0) {
+        console.log(`Analyse des ressources utilisées par ${stale.length} Worker(s)…`);
+    }
+
+    const batchSize = 5;
+    for (let i = 0; i < stale.length; i += batchSize) {
+        await Promise.all(stale.slice(i, i + batchSize).map(async (name) => {
+            try {
+                const data = await cfRequest(`/workers/scripts/${name}/settings`);
+                const found = { kv: [], d1: [], r2: [] };
+                (data.result?.bindings || []).forEach(binding => {
+                    if (binding.type === 'kv_namespace' && binding.namespace_id) {
+                        found.kv.push(binding.namespace_id);
+                    } else if (binding.type === 'd1') {
+                        found.d1.push(binding.database_id || binding.id);
+                    } else if (binding.type === 'r2_bucket' && binding.bucket_name) {
+                        found.r2.push(binding.bucket_name);
+                    }
+                });
+                resourceUsageState.byWorker[name] = { at: Date.now(), found: found };
+            } catch (err) {
+                resourceUsageState.byWorker[name] = null;
+            }
+        }));
+    }
+
+    names.forEach(name => {
+        if (name.toLowerCase() === exclude) return;
+
+        const entry = resourceUsageState.byWorker[name];
+        if (!entry) {
+            usage.complete = false;
+            return;
+        }
+
+        ['kv', 'd1', 'r2'].forEach(kind => {
+            entry.found[kind].forEach(key => {
+                if (!key) return;
+                if (!usage[kind][key]) usage[kind][key] = [];
+                if (!usage[kind][key].includes(name)) usage[kind][key].push(name);
+            });
+        });
+    });
+
+    return usage;
+}
+function takenResourceNames(kind) {
+    if (kind === 'kv') return kvNamespaces.map(ns => ns.title);
+    if (kind === 'd1') return d1Databases.map(db => db.name);
+    return r2Buckets.map(bucket => bucket.name);
+}
+function suggestResourceName(kind, bindingName, takenNames) {
+    const worker = document.getElementById('worker-name').value.trim();
+    const slug = [worker, bindingName]
+        .filter(Boolean)
+        .join('-')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 56)
+        .replace(/-+$/, '');
+
+    let base = slug || (kind === 'r2' ? 'bucket' : kind);
+    if (kind === 'r2' && base.length < 3) base += '-r2';
+
+    const taken = new Set(takenNames.map(name => name.toLowerCase()));
+    let name = base;
+    let counter = 2;
+    while (taken.has(name.toLowerCase())) {
+        name = `${base}-${counter}`;
+        counter++;
+    }
+    return name;
+}
+function resourceNameError(kind, name, takenNames) {
+    const value = String(name || '').trim();
+    if (!value) return 'Donne un nom à la nouvelle ressource.';
+
+    if (kind === 'kv') {
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(value)) {
+            return 'Nom KV invalide : lettres, chiffres, tirets et underscores (64 caractères max).';
+        }
+    } else {
+        if (!/^[a-z0-9]([a-z0-9-]{0,60}[a-z0-9])?$/.test(value)) {
+            return 'Nom invalide : minuscules, chiffres et tirets, sans tiret au début ni à la fin.';
+        }
+        if (kind === 'r2' && value.length < 3) {
+            return 'Un bucket R2 demande au moins 3 caractères.';
+        }
+    }
+
+    if (takenNames.some(taken => taken.toLowerCase() === value.toLowerCase())) {
+        return `« ${value} » existe déjà : choisis-le dans la liste ou change le nom.`;
+    }
+    return '';
+}
+async function createKvNamespaceNamed(title) {
+    const data = await cfRequest('/storage/kv/namespaces', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: title })
+    });
+    kvNamespaces.push({ id: data.result.id, title: data.result.title });
+    return data.result.id;
+}
+async function createD1DatabaseNamed(name) {
+    const data = await cfRequest('/d1/database', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name })
+    });
+    const id = data.result.uuid || data.result.id;
+    d1Databases.push({ id: id, name: name });
+    return id;
+}
+async function createR2BucketNamed(name) {
+    await cfRequest('/r2/buckets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name })
+    });
+    r2Buckets.push({ name: name });
+    return name;
+}
+async function createSetupResources(manual) {
+    const created = [];
+
+    for (const item of manual.kv) {
+        if (!item.create || !kvBindings[item.index]) continue;
+        try {
+            console.log(`Création du namespace KV "${item.create}"...`);
+            kvBindings[item.index].namespace_id = await createKvNamespaceNamed(item.create);
+            created.push(`KV ${item.create}`);
+            console.success(`Namespace KV "${item.create}" créé.`);
+        } catch (err) {
+            throw new Error(`Namespace KV « ${item.create} » : ${err.message}`);
+        }
+    }
+
+    for (const item of manual.extra) {
+        const binding = extraBindings[item.index];
+        if (!item.create || !binding) continue;
+
+        const isD1 = binding.type === 'd1';
+        try {
+            console.log(`Création ${isD1 ? 'de la base D1' : 'du bucket R2'} "${item.create}"...`);
+            binding.resource = isD1
+                ? await createD1DatabaseNamed(item.create)
+                : await createR2BucketNamed(item.create);
+            created.push(`${isD1 ? 'D1' : 'R2'} ${item.create}`);
+            console.success(`${isD1 ? 'Base D1' : 'Bucket R2'} "${item.create}" créé.`);
+        } catch (err) {
+            throw new Error(`${isD1 ? 'Base D1' : 'Bucket R2'} « ${item.create} » : ${err.message}`);
+        }
+    }
+
+    return created;
+}
+function buildResourceRow(spec) {
+    const fieldClass = 'w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-3 text-base focus:outline-none focus:border-orange-500';
+    const NEW_VALUE = '__new__';
+
+    const element = document.createElement('div');
+    element.className = 'space-y-2';
+
+    const label = document.createElement('label');
+    label.className = 'block text-[11px] uppercase tracking-wider text-slate-500';
+    label.textContent = spec.label;
+    element.appendChild(label);
+
+    const select = document.createElement('select');
+    select.className = fieldClass;
+
+    const newOption = document.createElement('option');
+    newOption.value = NEW_VALUE;
+    newOption.textContent = '＋ Créer un nouveau (recommandé)';
+    select.appendChild(newOption);
+
+    spec.options
+        .slice()
+        .sort((a, b) => a.users.length - b.users.length)
+        .forEach(option => {
+            const opt = document.createElement('option');
+            opt.value = option.value;
+
+            let suffix = '';
+            if (spec.usageKnown) {
+                suffix = option.users.length ? ' · utilisé : ' + option.users.join(', ') : ' · libre';
+            }
+            opt.textContent = option.text + suffix;
+            select.appendChild(opt);
+        });
+
+    select.value = NEW_VALUE;
+    element.appendChild(select);
+
+    const nameInput = document.createElement('input');
+    nameInput.type = 'text';
+    nameInput.value = spec.suggested;
+    nameInput.autocapitalize = 'off';
+    nameInput.autocomplete = 'off';
+    nameInput.spellcheck = false;
+    nameInput.className = fieldClass + ' font-mono';
+    element.appendChild(nameInput);
+
+    const nameHelp = document.createElement('p');
+    nameHelp.className = 'text-xs text-slate-500';
+    nameHelp.textContent = 'Créée au clic sur « Valider & déployer » : neuve, vide et réservée à ce Worker.';
+    element.appendChild(nameHelp);
+
+    const warning = document.createElement('p');
+    warning.className = 'text-xs text-amber-400 break-words';
+    element.appendChild(warning);
+
+    const refresh = () => {
+        const isNew = select.value === NEW_VALUE;
+        nameInput.classList.toggle('hidden', !isNew);
+        nameHelp.classList.toggle('hidden', !isNew);
+
+        const picked = spec.options.find(option => option.value === select.value);
+        const users = !isNew && picked ? picked.users : [];
+        warning.textContent = users.length
+            ? `⚠️ Déjà utilisé par : ${users.join(', ')}. Les données peuvent se mélanger ou être écrasées.`
+            : '';
+        warning.classList.toggle('hidden', users.length === 0);
+    };
+    select.onchange = refresh;
+    refresh();
+
+    if (spec.options.length === 0) {
+        const note = document.createElement('p');
+        note.className = 'text-xs text-amber-400';
+        note.textContent = 'Aucune ressource existante listée (ou permission manquante) : la création reste possible.';
+        element.appendChild(note);
+    }
+
+    return {
+        element: element,
+        read: () => select.value === NEW_VALUE
+            ? { mode: 'new', value: nameInput.value.trim() }
+            : { mode: 'existing', value: select.value },
+        usersOf: (value) => {
+            const found = spec.options.find(option => option.value === value);
+            return found ? found.users : [];
+        },
+        focusName: () => nameInput.focus()
+    };
+}
+async function showAiSetupModal() {
     const kvMissing = kvBindings
         .map((b, index) => ({ index, name: b.name, namespace_id: b.namespace_id }))
         .filter(b => b.name && !b.namespace_id);
@@ -6049,7 +6331,16 @@ function showAiSetupModal() {
     const secretsMissing = pendingSecrets.filter(name => !pendingSecretValues[name]);
 
     if (kvMissing.length === 0 && extraMissing.length === 0 && secretsMissing.length === 0) {
-        return Promise.resolve({ kv: [], extra: [], secrets: {} });
+        return { kv: [], extra: [], secrets: {} };
+    }
+
+    let usage = { kv: {}, d1: {}, r2: {}, complete: false };
+    if (kvMissing.length > 0 || extraMissing.length > 0) {
+        try {
+            usage = await loadResourceUsage(document.getElementById('worker-name').value.trim());
+        } catch (err) {
+            console.warn('Utilisation des ressources par les autres Workers non vérifiée :', err.message);
+        }
     }
 
     return new Promise((resolve) => {
@@ -6066,76 +6357,64 @@ function showAiSetupModal() {
 
         const hint = document.createElement('p');
         hint.className = 'text-xs text-slate-400';
-        hint.textContent = 'Seuls les champs à saisir manuellement sont affichés. Le reste est déjà rempli.';
+        hint.textContent = 'Par défaut, une ressource neuve et vide est créée pour ce Worker : tes autres projets ne sont pas touchés.';
         panel.appendChild(hint);
 
+        if (!usage.complete && (kvMissing.length > 0 || extraMissing.length > 0)) {
+            const unknown = document.createElement('p');
+            unknown.className = 'text-xs text-amber-400';
+            unknown.textContent = 'Utilisation des ressources existantes non vérifiée : vérifie avant de réutiliser l\'une d\'elles.';
+            panel.appendChild(unknown);
+        }
+
         const fields = document.createElement('div');
-        fields.className = 'space-y-3';
+        fields.className = 'space-y-4';
 
-        const kvSelects = [];
+        const suggested = { kv: [], d1: [], r2: [] };
+        const rows = [];
+
         kvMissing.forEach(item => {
-            const wrap = document.createElement('div');
-            const label = document.createElement('label');
-            label.className = 'block text-[11px] uppercase tracking-wider text-slate-500 mb-1';
-            label.textContent = `Namespace KV → ${item.name}`;
-            wrap.appendChild(label);
+            const name = suggestResourceName('kv', item.name, takenResourceNames('kv').concat(suggested.kv));
+            suggested.kv.push(name);
 
-            const select = document.createElement('select');
-            select.className = 'w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-3 text-base focus:outline-none focus:border-orange-500';
-            const empty = document.createElement('option');
-            empty.value = '';
-            empty.textContent = '— Choisir —';
-            select.appendChild(empty);
-            kvNamespaces.forEach(ns => {
-                const opt = document.createElement('option');
-                opt.value = ns.id;
-                opt.textContent = `${ns.title} (${ns.id.slice(0, 8)}…)`;
-                select.appendChild(opt);
+            const row = buildResourceRow({
+                label: `Namespace KV → ${item.name}`,
+                suggested: name,
+                usageKnown: usage.complete,
+                options: kvNamespaces.map(ns => ({
+                    value: ns.id,
+                    text: `${ns.title} (${ns.id.slice(0, 8)}…)`,
+                    users: usage.kv[ns.id] || []
+                }))
             });
-            wrap.appendChild(select);
-            fields.appendChild(wrap);
-            kvSelects.push({ index: item.index, select });
+            fields.appendChild(row.element);
+            rows.push({ kind: 'kv', index: item.index, label: `KV ${item.name}`, row: row });
         });
 
-        const extraSelects = [];
         extraMissing.forEach(item => {
             const isD1 = item.type === 'd1';
-            const wrap = document.createElement('div');
-            const label = document.createElement('label');
-            label.className = 'block text-[11px] uppercase tracking-wider text-slate-500 mb-1';
-            label.textContent = isD1 ? `Base D1 → ${item.name}` : `Bucket R2 → ${item.name}`;
-            wrap.appendChild(label);
+            const kind = isD1 ? 'd1' : 'r2';
+            const name = suggestResourceName(kind, item.name, takenResourceNames(kind).concat(suggested[kind]));
+            suggested[kind].push(name);
 
-            const select = document.createElement('select');
-            select.className = 'w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-3 text-base focus:outline-none focus:border-orange-500';
-            const empty = document.createElement('option');
-            empty.value = '';
-            empty.textContent = '— Choisir —';
-            select.appendChild(empty);
-
-            const options = isD1
-                ? d1Databases.map(db => ({ value: db.id, label: `${db.name} (${db.id.slice(0, 8)}…)` }))
-                : r2Buckets.map(b => ({ value: b.name, label: b.name }));
-
-            options.forEach(o => {
-                const opt = document.createElement('option');
-                opt.value = o.value;
-                opt.textContent = o.label;
-                select.appendChild(opt);
+            const row = buildResourceRow({
+                label: isD1 ? `Base D1 → ${item.name}` : `Bucket R2 → ${item.name}`,
+                suggested: name,
+                usageKnown: usage.complete,
+                options: isD1
+                    ? d1Databases.map(db => ({
+                        value: db.id,
+                        text: `${db.name} (${db.id.slice(0, 8)}…)`,
+                        users: usage.d1[db.id] || []
+                    }))
+                    : r2Buckets.map(bucket => ({
+                        value: bucket.name,
+                        text: bucket.name,
+                        users: usage.r2[bucket.name] || []
+                    }))
             });
-            wrap.appendChild(select);
-
-            if (options.length === 0) {
-                const note = document.createElement('p');
-                note.className = 'text-xs text-amber-400 mt-1';
-                note.textContent = isD1
-                    ? 'Aucune base listée (permission D1 Read ?). Tu pourras coller l’ID plus tard dans l’éditeur.'
-                    : 'Aucun bucket listé (permission R2 ?).';
-                wrap.appendChild(note);
-            }
-
-            fields.appendChild(wrap);
-            extraSelects.push({ index: item.index, select, required: options.length > 0 });
+            fields.appendChild(row.element);
+            rows.push({ kind: kind, index: item.index, label: `${isD1 ? 'D1' : 'R2'} ${item.name}`, row: row });
         });
 
         const secretInputs = [];
@@ -6175,31 +6454,69 @@ function showAiSetupModal() {
         okBtn.type = 'button';
         okBtn.textContent = 'Valider & déployer';
         okBtn.className = 'py-3 bg-orange-600 active:bg-orange-500 text-white rounded-lg text-sm font-medium';
-        okBtn.onclick = () => {
-            for (const row of kvSelects) {
-                if (!row.select.value) {
-                    uiAlert('Choisis un namespace KV pour chaque liaison.', { error: true });
-                    return;
+        okBtn.onclick = async () => {
+            okBtn.disabled = true;
+
+            const newNames = { kv: [], d1: [], r2: [] };
+            const shared = [];
+
+            for (const entry of rows) {
+                const picked = entry.row.read();
+
+                if (picked.mode === 'new') {
+                    const taken = takenResourceNames(entry.kind).concat(newNames[entry.kind]);
+                    const error = resourceNameError(entry.kind, picked.value, taken);
+                    if (error) {
+                        okBtn.disabled = false;
+                        entry.row.focusName();
+                        uiAlert(error, { error: true });
+                        return;
+                    }
+                    newNames[entry.kind].push(picked.value);
+                } else {
+                    const users = entry.row.usersOf(picked.value);
+                    if (users.length > 0) shared.push(`${entry.label} → ${users.join(', ')}`);
                 }
             }
-            for (const row of extraSelects) {
-                if (row.required && !row.select.value) {
-                    uiAlert('Choisis une base D1 / un bucket R2 pour chaque liaison.', { error: true });
-                    return;
-                }
-            }
+
             for (const row of secretInputs) {
                 if (!row.input.value) {
+                    okBtn.disabled = false;
                     uiAlert(`Saisis la valeur du secret ${row.name}.`, { error: true });
                     return;
                 }
             }
 
-            const result = {
-                kv: kvSelects.map(row => ({ index: row.index, namespace_id: row.select.value })),
-                extra: extraSelects.map(row => ({ index: row.index, resource: row.select.value })),
-                secrets: {}
-            };
+            if (shared.length > 0) {
+                const proceed = await uiConfirm(
+                    'Ces ressources sont déjà utilisées par d\'autres Workers :\n' + shared.join('\n') + '\n\nLes données peuvent être mélangées ou écrasées. Continuer ?',
+                    { danger: true, okText: 'Continuer' }
+                );
+                if (!proceed) {
+                    okBtn.disabled = false;
+                    return;
+                }
+            }
+
+            const result = { kv: [], extra: [], secrets: {} };
+            rows.forEach(entry => {
+                const picked = entry.row.read();
+                const isNew = picked.mode === 'new';
+
+                if (entry.kind === 'kv') {
+                    result.kv.push({
+                        index: entry.index,
+                        namespace_id: isNew ? '' : picked.value,
+                        create: isNew ? picked.value : ''
+                    });
+                } else {
+                    result.extra.push({
+                        index: entry.index,
+                        resource: isNew ? '' : picked.value,
+                        create: isNew ? picked.value : ''
+                    });
+                }
+            });
             secretInputs.forEach(row => {
                 result.secrets[row.name] = row.input.value;
             });
