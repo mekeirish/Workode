@@ -498,6 +498,7 @@
         <div class="flex gap-2">
             <select id="lic-product" onchange="licSelectProduct(this.value)" class="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-3 py-3 text-base focus:outline-none focus:border-orange-500"></select>
             <button onclick="licEditProduct(false)" title="Modifier le produit" class="shrink-0 w-12 bg-slate-700 active:bg-slate-600 rounded-lg">✏️</button>
+            <button onclick="licDeleteProduct()" title="Supprimer le produit" class="shrink-0 w-12 bg-red-900/40 active:bg-red-900/70 rounded-lg">🗑️</button>
             <button onclick="licEditProduct(true)" title="Nouveau produit" class="shrink-0 w-12 bg-slate-700 active:bg-slate-600 rounded-lg text-lg">＋</button>
         </div>
         <p id="lic-product-info" class="text-xs text-slate-500"></p>
@@ -3458,6 +3459,44 @@ async function licEditProduct(isNew) {
         } catch (err) {
             // choix non mémorisé
         }
+        await licLoadProducts();
+    } catch (err) {
+        await uiAlert(err.message, { error: true, title: '⚠️ Produit' });
+    }
+}
+async function licDeleteProduct() {
+    const product = licCurrentProduct();
+    if (!product) {
+        await uiAlert('Aucun produit sélectionné.', { error: true });
+        return;
+    }
+
+    if (licState.licences.length) {
+        await uiAlert(
+            `${product.name} a encore ${licState.licences.length} licence(s).\n\nSupprime-les d'abord (touche chaque licence → « Supprimer définitivement »), puis recommence.`,
+            { error: true, title: '🗑️ Suppression impossible' }
+        );
+        return;
+    }
+
+    const ok = await uiConfirm(
+        `Supprimer le produit ${product.name} (${product.id}) ?\n\nIl disparaît de la liste. Tu pourras en recréer un avec le même identifiant.`,
+        { danger: true, okText: 'Supprimer' }
+    );
+    if (!ok) return;
+
+    try {
+        await licAdmin('DELETE', '/admin/products/' + encodeURIComponent(product.id));
+        console.success(`Produit "${product.name}" supprimé.`);
+
+        try {
+            if (localStorage.getItem('lic_product') === product.id) localStorage.removeItem('lic_product');
+        } catch (err) {
+            // rien à effacer
+        }
+
+        licState.product = '';
+        licState.licences = [];
         await licLoadProducts();
     } catch (err) {
         await uiAlert(err.message, { error: true, title: '⚠️ Produit' });
