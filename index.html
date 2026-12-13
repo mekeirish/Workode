@@ -563,8 +563,9 @@
 // Secrets : ADMIN_PASSWORD (mot de passe admin), SIGNING_KEY (clé privée ECDSA P-256 au format JWK)
 // Routes publiques : POST /v1/activate, POST /v1/verify
 // Routes admin (en-tête Authorization: Bearer <mot de passe>) : /admin/...
+// GET /admin/kit?product=ID : module de licence prêt à intégrer (Python pour un EXE, JS sinon)
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const KEY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PRODUCT_TYPES = ['exe', 'apk', 'pwa', 'site'];
 const MAX_LIST = 1000;
@@ -868,6 +869,10 @@ async function handleAdmin(request, env, url, parts) {
         return json({ jwk: publicKeyJwk(env) });
     }
 
+    if (section === 'kit' && method === 'GET') {
+        return handleKit(env, url);
+    }
+
     if (section === 'products') {
         return handleProducts(request, env, method, parts[1]);
     }
@@ -877,6 +882,21 @@ async function handleAdmin(request, env, url, parts) {
     }
 
     return json({ error: 'Route admin inconnue.' }, 404);
+}
+
+async function handleKit(env, url) {
+    const id = cleanProductId(url.searchParams.get('product'));
+    const product = id ? await getProduct(env, id) : null;
+    if (!product) return json({ error: 'Produit inconnu.' }, 404);
+
+    const language = product.type === 'exe' ? 'python' : 'js';
+    const template = language === 'python' ? PYTHON_MODULE : JS_MODULE;
+    const code = template
+        .split('__LIC_URL__').join(url.origin)
+        .split('__LIC_PRODUCT__').join(product.id)
+        .split('__LIC_PUBLIC_KEY__').join(JSON.stringify(publicKeyJwk(env)));
+
+    return json({ product: product, url: url.origin, language: language, code: code.trim() + '\n' });
 }
 
 async function handleProducts(request, env, method, rawId) {
@@ -1026,8 +1046,10 @@ async function handleLicences(request, env, url, method, rawProduct, rawKey) {
 
     return json({ error: 'Méthode non autorisée.' }, 405);
 }
-</script>
-<script type="text/plain" id="lic-client-template">
+
+/* ---------- Modules clients servis par /admin/kit ---------- */
+
+const JS_MODULE = String.raw`
 /* Licence — module client (PWA, site, APK). Généré par Workode : ne pas modifier la partie vérification. */
 const Licence = (() => {
     const CONFIG = {
@@ -1228,11 +1250,13 @@ const Licence = (() => {
 
     return { activate, check, forget, savedKey, reasonText };
 })();
-</script>
-<script type="text/plain" id="lic-python-template">
-# licence.py — module de licence pour les EXE Python (généré par Workode).
+`;
+
+const PYTHON_MODULE = String.raw`
+# ===== LICENCE — module de licence pour les EXE Python (généré par Workode) =====
+# À coller tel quel dans le script principal (Bexe compile un seul fichier).
 # Aucune dépendance externe : HTTP via urllib, signature ECDSA P-256 vérifiée en Python pur.
-# Ne pas modifier la partie vérification.
+# Ne pas modifier la partie vérification. Au démarrage : if not licence_ensure(): sys.exit(0)
 
 import base64
 import hashlib
@@ -1246,9 +1270,9 @@ import urllib.request
 LICENCE_URL = "__LIC_URL__"
 LICENCE_PRODUCT = "__LIC_PRODUCT__"
 LICENCE_PUBLIC_KEY = __LIC_PUBLIC_KEY__
-TIMEOUT_SECONDS = 8
+LICENCE_TIMEOUT = 8
 
-REASONS = {
+LICENCE_REASONS = {
     "no_key": "Aucune clé de licence enregistrée.",
     "invalid_request": "Clé de licence mal formée.",
     "unknown_product": "Produit inconnu du serveur de licences.",
@@ -1264,81 +1288,81 @@ REASONS = {
 
 # ---------- Vérification ECDSA P-256 (Python pur) ----------
 
-_P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
-_A = _P - 3
-_B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
-_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
-_G = (
+_LIC_P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
+_LIC_A = _LIC_P - 3
+_LIC_B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
+_LIC_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+_LIC_G = (
     0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296,
     0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5,
 )
 
 
-def _b64url_decode(text):
+def _lic_b64url_decode(text):
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
-def _point_add(p1, p2):
+def _lic_point_add(p1, p2):
     if p1 is None:
         return p2
     if p2 is None:
         return p1
     x1, y1 = p1
     x2, y2 = p2
-    if x1 == x2 and (y1 + y2) % _P == 0:
+    if x1 == x2 and (y1 + y2) % _LIC_P == 0:
         return None
     if p1 == p2:
-        slope = (3 * x1 * x1 + _A) * pow(2 * y1, -1, _P) % _P
+        slope = (3 * x1 * x1 + _LIC_A) * pow(2 * y1, -1, _LIC_P) % _LIC_P
     else:
-        slope = (y2 - y1) * pow(x2 - x1, -1, _P) % _P
-    x3 = (slope * slope - x1 - x2) % _P
-    return (x3, (slope * (x1 - x3) - y1) % _P)
+        slope = (y2 - y1) * pow(x2 - x1, -1, _LIC_P) % _LIC_P
+    x3 = (slope * slope - x1 - x2) % _LIC_P
+    return (x3, (slope * (x1 - x3) - y1) % _LIC_P)
 
 
-def _point_mul(k, point):
+def _lic_point_mul(k, point):
     result = None
     addend = point
     while k:
         if k & 1:
-            result = _point_add(result, addend)
-        addend = _point_add(addend, addend)
+            result = _lic_point_add(result, addend)
+        addend = _lic_point_add(addend, addend)
         k >>= 1
     return result
 
 
-def _verify_signature(payload, signature_b64):
+def _lic_verify_signature(payload, signature_b64):
     try:
-        qx = int.from_bytes(_b64url_decode(LICENCE_PUBLIC_KEY["x"]), "big")
-        qy = int.from_bytes(_b64url_decode(LICENCE_PUBLIC_KEY["y"]), "big")
-        if (qy * qy - (qx * qx * qx + _A * qx + _B)) % _P != 0:
+        qx = int.from_bytes(_lic_b64url_decode(LICENCE_PUBLIC_KEY["x"]), "big")
+        qy = int.from_bytes(_lic_b64url_decode(LICENCE_PUBLIC_KEY["y"]), "big")
+        if (qy * qy - (qx * qx * qx + _LIC_A * qx + _LIC_B)) % _LIC_P != 0:
             return False
 
-        raw = _b64url_decode(signature_b64)
+        raw = _lic_b64url_decode(signature_b64)
         if len(raw) != 64:
             return False
         r = int.from_bytes(raw[:32], "big")
         s = int.from_bytes(raw[32:], "big")
-        if not (1 <= r < _N and 1 <= s < _N):
+        if not (1 <= r < _LIC_N and 1 <= s < _LIC_N):
             return False
 
         e = int.from_bytes(hashlib.sha256(payload.encode("utf-8")).digest(), "big")
-        w = pow(s, -1, _N)
-        point = _point_add(_point_mul(e * w % _N, _G), _point_mul(r * w % _N, (qx, qy)))
-        return point is not None and point[0] % _N == r
+        w = pow(s, -1, _LIC_N)
+        point = _lic_point_add(_lic_point_mul(e * w % _LIC_N, _LIC_G), _lic_point_mul(r * w % _LIC_N, (qx, qy)))
+        return point is not None and point[0] % _LIC_N == r
     except Exception:
         return False
 
 
 # ---------- Appareil et stockage ----------
 
-def _storage_path():
+def _lic_storage_path():
     base = os.environ.get("APPDATA") or os.path.expanduser("~")
     folder = os.path.join(base, LICENCE_PRODUCT)
     os.makedirs(folder, exist_ok=True)
     return os.path.join(folder, "licence.json")
 
 
-def device_id():
+def licence_device_id():
     raw = ""
     try:
         import winreg
@@ -1353,52 +1377,55 @@ def device_id():
     except Exception:
         import uuid
 
-        raw = "%s-%s" % (uuid.getnode(), platform.node())
+        node = uuid.getnode()
+        if (node >> 40) & 1:
+            node = 0  # adresse aléatoire (aucune carte réseau lisible) : non fiable
+        raw = "%s-%s" % (node, platform.node())
     return hashlib.sha256((LICENCE_PRODUCT + ":" + raw).encode("utf-8")).hexdigest()[:40]
 
 
-def _read_store():
+def _lic_read_store():
     try:
-        with open(_storage_path(), "r", encoding="utf-8") as f:
+        with open(_lic_storage_path(), "r", encoding="utf-8") as f:
             return json.load(f)
     except Exception:
         return None
 
 
-def _write_store(data):
+def _lic_write_store(data):
     try:
-        with open(_storage_path(), "w", encoding="utf-8") as f:
+        with open(_lic_storage_path(), "w", encoding="utf-8") as f:
             json.dump(data, f)
     except Exception:
         pass
 
 
-def _read_signed(answer):
+def _lic_read_signed(answer):
     if not isinstance(answer, dict):
         return None
     payload = answer.get("payload")
     sig = answer.get("sig")
     if not isinstance(payload, str) or not isinstance(sig, str):
         return None
-    if not _verify_signature(payload, sig):
+    if not _lic_verify_signature(payload, sig):
         return None
     try:
         data = json.loads(payload)
     except Exception:
         return None
-    if data.get("product") != LICENCE_PRODUCT or data.get("device") != device_id():
+    if data.get("product") != LICENCE_PRODUCT or data.get("device") != licence_device_id():
         return None
     return data
 
 
 # ---------- API ----------
 
-def _call(action, key):
+def _lic_call(action, key):
     nonce = secrets.token_hex(16)
     body = json.dumps({
         "product": LICENCE_PRODUCT,
         "key": key,
-        "device": device_id(),
+        "device": licence_device_id(),
         "label": platform.node()[:60],
         "nonce": nonce,
     }).encode("utf-8")
@@ -1408,21 +1435,21 @@ def _call(action, key):
         headers={"Content-Type": "application/json", "User-Agent": "Licence/1.0"},
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+    with urllib.request.urlopen(request, timeout=LICENCE_TIMEOUT) as response:
         answer = json.loads(response.read().decode("utf-8"))
 
-    data = _read_signed(answer)
+    data = _lic_read_signed(answer)
     if not data or data.get("nonce") != nonce:
         return {"ok": False, "reason": "bad_signature"}
     if data.get("ok"):
-        _write_store({"key": key, "payload": answer["payload"], "sig": answer["sig"]})
+        _lic_write_store({"key": key, "payload": answer["payload"], "sig": answer["sig"]})
     return {"ok": bool(data.get("ok")), "reason": data.get("reason") or "", "expires": data.get("expires")}
 
 
-def _check_offline(stored):
+def _lic_check_offline(stored):
     if not stored.get("payload") or not stored.get("sig"):
         return {"ok": False, "reason": "offline_expired"}
-    data = _read_signed(stored)
+    data = _lic_read_signed(stored)
     if not data or not data.get("ok") or data.get("key") != stored.get("key"):
         return {"ok": False, "reason": "bad_signature"}
 
@@ -1437,37 +1464,37 @@ def _check_offline(stored):
     return {"ok": True, "reason": "", "offline": True, "expires": data.get("expires")}
 
 
-def activate(key):
+def licence_activate(key):
     clean = "".join(str(key or "").split()).upper()
     try:
-        return _call("activate", clean)
+        return _lic_call("activate", clean)
     except Exception:
         return {"ok": False, "reason": "network"}
 
 
-def check():
-    stored = _read_store()
+def licence_check():
+    stored = _lic_read_store()
     if not stored or not stored.get("key"):
         return {"ok": False, "reason": "no_key"}
     try:
-        result = _call("verify", stored["key"])
+        result = _lic_call("verify", stored["key"])
     except Exception:
-        return _check_offline(stored)
+        return _lic_check_offline(stored)
     if not result["ok"] and result["reason"] != "bad_signature":
-        _write_store({"key": stored["key"]})
+        _lic_write_store({"key": stored["key"]})
     return result
 
 
-def saved_key():
-    stored = _read_store()
+def licence_saved_key():
+    stored = _lic_read_store()
     return stored.get("key", "") if stored else ""
 
 
-def reason_text(reason):
-    return REASONS.get(reason, "Licence invalide.")
+def licence_reason_text(reason):
+    return LICENCE_REASONS.get(reason, "Licence invalide.")
 
 
-def ask_key_tk(message):
+def licence_ask_key_tk(message):
     """Fenêtre simple pour saisir la clé. Renvoie la clé tapée, ou None si annulé."""
     import tkinter
     from tkinter import simpledialog
@@ -1479,22 +1506,24 @@ def ask_key_tk(message):
         return simpledialog.askstring(
             "Licence",
             message + "\n\nEntre ta clé de licence :",
-            initialvalue=saved_key(),
+            initialvalue=licence_saved_key(),
             parent=root,
         )
     finally:
         root.destroy()
 
 
-def ensure_licence(ask_key=ask_key_tk):
+def licence_ensure(ask_key=licence_ask_key_tk):
     """À appeler au démarrage. Renvoie True si l'app peut se lancer, False sinon."""
-    result = check()
+    result = licence_check()
     while not result["ok"]:
-        key = ask_key(reason_text(result["reason"]))
+        key = ask_key(licence_reason_text(result["reason"]))
         if not key:
             return False
-        result = activate(key)
+        result = licence_activate(key)
     return True
+# ===== FIN LICENCE =====
+`;
 </script>
 
     <!-- Script Logique & Console Interceptor -->
@@ -3813,12 +3842,8 @@ async function licOpenLicence(key) {
         return null;
     }));
 }
-function licBuildKitPrompt(product, url, publicKey) {
-    const isExe = product.type === 'exe';
-    const code = licTemplate(isExe ? 'lic-python-template' : 'lic-client-template')
-        .replace('__LIC_URL__', () => url)
-        .replace('__LIC_PRODUCT__', () => product.id)
-        .replace('__LIC_PUBLIC_KEY__', () => JSON.stringify(publicKey));
+function licBuildKitPrompt(product, kit) {
+    const isExe = kit.language === 'python';
 
     const lines = [
         `Tu ajoutes un système de licence à l'application « ${product.name} » (${LIC_TYPES[product.type] || product.type}), dont tu as déjà le code.`,
@@ -3830,20 +3855,20 @@ function licBuildKitPrompt(product, url, publicKey) {
     if (isExe) {
         lines.push(
             'À FAIRE :',
-            '1. Ajoute le fichier licence.py ci-dessous, dans le même dossier que le script principal, tel quel. Ne modifie jamais sa partie vérification (signature, appareil, stockage).',
-            '2. Tout au début du point d\'entrée, avant de lancer le serveur, la fenêtre ou le moindre traitement :',
-            '   import sys',
-            '   import licence',
-            '   if not licence.ensure_licence():',
-            '       sys.exit(0)',
-            '3. ensure_licence() ouvre une petite fenêtre pour saisir la clé quand il le faut. Si l\'app a déjà sa propre fenêtre de démarrage, passe ta fonction : licence.ensure_licence(ask_key=ma_fonction), où ma_fonction(message) affiche le message, demande la clé et renvoie la clé tapée, ou None si l\'utilisateur annule.',
-            '4. licence.py n\'utilise que la bibliothèque standard de Python (tkinter compris). Vérifie que la compilation en EXE l\'inclut bien.',
-            '5. La partie HTML de l\'app ne doit offrir aucun moyen de contourner ce contrôle.',
+            '1. Colle le module LICENCE ci-dessous tel quel dans le script Python principal, juste après les imports. L\'app est compilée avec Bexe, qui ne prend qu\'un seul fichier Python : ne crée pas de fichier séparé et n\'écris pas « import licence ». Ne modifie jamais la partie vérification (signature, appareil, stockage).',
+            '2. Tout au début du bloc if __name__ == "__main__":, avant de lancer le serveur, la fenêtre ou le moindre traitement :',
+            '       if not licence_ensure():',
+            '           sys.exit(0)',
+            '   Ajoute import sys en haut du fichier s\'il n\'y est pas.',
+            '3. licence_ensure() ouvre une petite fenêtre Windows pour saisir la clé quand il le faut, avant l\'ouverture de l\'app : ainsi rien ne tourne sans licence valide. Garde ce fonctionnement.',
+            '4. N\'ajoute aucune bibliothèque : le module n\'utilise que la bibliothèque standard de Python (tkinter compris).',
+            '5. N\'utilise pas les noms qui commencent par licence_, LICENCE_ ou _lic_ pour autre chose dans le code.',
+            '6. La partie HTML de l\'app ne doit offrir aucun moyen de contourner ce contrôle. Ne change rien d\'autre dans l\'app.',
             '',
-            'FORMAT DE RÉPONSE : la méthode par blocs habituelle pour les fichiers existants (uniquement les blocs modifiés ou ajoutés), et licence.py en entier comme nouveau fichier.',
+            'FORMAT DE RÉPONSE : le projet COMPLET au format Bexe habituel, dans UN SEUL bloc de code ouvert et fermé par quatre accents graves, avec les lignes === BEXE:NOM ===, === BEXE:PYTHON ===, === BEXE:HTML ===, === BEXE:BIBLIOTHEQUES ===, === BEXE:ONEFILE ===, === BEXE:WINDOWED ===, === BEXE:HIDDEN ===, === BEXE:ARGUMENTS === et === BEXE:FIN ===, chacune seule sur sa ligne. Fichiers complets, jamais de « ... ». Garde la ligne HTML_PAGE = {{HTML_PAGE}} telle quelle.',
             '',
-            '--- licence.py ---',
-            code
+            '--- Module LICENCE ---',
+            kit.code
         );
     } else {
         lines.push(
@@ -3858,7 +3883,7 @@ function licBuildKitPrompt(product, url, publicKey) {
             'FORMAT DE RÉPONSE : la méthode par blocs habituelle, uniquement les blocs modifiés ou ajoutés.',
             '',
             '--- Module Licence ---',
-            code
+            kit.code
         );
     }
 
@@ -3872,17 +3897,20 @@ async function licCopyKit() {
     }
 
     try {
-        const url = await licWorkerUrl();
-        const data = await licAdmin('GET', '/admin/public-key');
-        const prompt = licBuildKitPrompt(product, url, data.jwk);
+        const kit = await licAdmin('GET', '/admin/kit?product=' + encodeURIComponent(product.id));
+        const prompt = licBuildKitPrompt(product, kit);
         const copied = await licCopy(prompt, `Kit d'intégration de ${product.name} copié.`);
         if (!copied) return;
-        await uiAlert(
-            `Kit copié pour ${product.name}.\n\n1. Colle-le dans l'IA qui a déjà le code de l'app.\n2. Applique sa réponse avec Bcode.\n3. Crée une licence ici et teste-la dans l'app.`,
-            { success: true, title: '🔌 Kit d\'intégration' }
-        );
+
+        const steps = kit.language === 'python'
+            ? `1. Colle-le dans l'IA qui a déjà le code de l'app.\n2. Copie sa réponse, puis dans Bexe : « Réponse IA ».\n3. Décoche « Dépôt public » (code de licence non visible), puis « Créer l'EXE ».\n4. Crée une licence ici et teste-la sur le PC.`
+            : `1. Colle-le dans l'IA qui a déjà le code de l'app.\n2. Applique sa réponse avec Bcode.\n3. Crée une licence ici et teste-la dans l'app.`;
+        await uiAlert(`Kit copié pour ${product.name}.\n\n${steps}`, { success: true, title: '🔌 Kit d\'intégration' });
     } catch (err) {
-        await uiAlert(err.message, { error: true });
+        const hint = /Route admin inconnue/.test(err.message)
+            ? '\n\nTon Worker de licences est encore en v1.0.0 : touche « 📦 Installer / mettre à jour » dans 🛠️ Worker de licences.'
+            : '';
+        await uiAlert(err.message + hint, { error: true });
     }
 }
 async function copyWorkerUrl() {
