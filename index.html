@@ -3843,50 +3843,24 @@ async function licOpenLicence(key) {
     }));
 }
 function licBuildKitPrompt(product, kit) {
-    const isExe = kit.language === 'python';
-
     const lines = [
         `Tu ajoutes un système de licence à l'application « ${product.name} » (${LIC_TYPES[product.type] || product.type}), dont tu as déjà le code.`,
         `L'app ne doit fonctionner qu'avec une clé de licence valide, de la forme ${product.prefix}-XXXX-XXXX, liée à ${product.maxDevices} appareil(s) au maximum, avec une tolérance hors ligne de ${product.offlineDays} jour(s).`,
         'Le serveur de licences existe déjà et fonctionne : ne le recrée pas, n\'ajoute aucun autre serveur ni aucune dépendance.',
-        ''
+        '',
+        'À FAIRE :',
+        '1. Ajoute le module « Licence » ci-dessous dans le script principal, tel quel. Ne modifie jamais sa partie vérification (signature, appareil, stockage).',
+        '2. Au démarrage, avant d\'afficher l\'app : const result = await Licence.check(). Si result.ok, lance l\'app normalement.',
+        '3. Sinon, affiche un écran plein « Activer la licence » : le message Licence.reasonText(result.reason), un champ pour la clé pré-rempli avec Licence.savedKey(), et un bouton « Activer » qui appelle await Licence.activate(cle). Si la réponse est ok, lance l\'app ; sinon, affiche Licence.reasonText(reponse.reason).',
+        '4. Pendant la vérification, affiche un petit indicateur de chargement (elle dure au plus 8 secondes).',
+        '5. Dans les réglages, ou par un petit lien discret, affiche la clé active masquée (par exemple ' + product.prefix + '-••••-AB12) et un bouton « Changer de clé » qui appelle Licence.forget() puis réaffiche l\'écran d\'activation.',
+        '6. Garde exactement le style visuel de l\'app. Ne génère ni sw.js ni manifest.',
+        '',
+        'FORMAT DE RÉPONSE : la méthode par blocs habituelle, uniquement les blocs modifiés ou ajoutés.',
+        '',
+        '--- Module Licence ---',
+        kit.code
     ];
-
-    if (isExe) {
-        lines.push(
-            'À FAIRE :',
-            '1. Colle le module LICENCE ci-dessous tel quel dans le script Python principal, juste après les imports. L\'app est compilée avec Bexe, qui ne prend qu\'un seul fichier Python : ne crée pas de fichier séparé et n\'écris pas « import licence ». Ne modifie jamais la partie vérification (signature, appareil, stockage).',
-            '2. Tout au début du bloc if __name__ == "__main__":, avant de lancer le serveur, la fenêtre ou le moindre traitement :',
-            '       if not licence_ensure():',
-            '           sys.exit(0)',
-            '   Ajoute import sys en haut du fichier s\'il n\'y est pas.',
-            '3. licence_ensure() ouvre une petite fenêtre Windows pour saisir la clé quand il le faut, avant l\'ouverture de l\'app : ainsi rien ne tourne sans licence valide. Garde ce fonctionnement.',
-            '4. N\'ajoute aucune bibliothèque : le module n\'utilise que la bibliothèque standard de Python (tkinter compris).',
-            '5. N\'utilise pas les noms qui commencent par licence_, LICENCE_ ou _lic_ pour autre chose dans le code.',
-            '6. La partie HTML de l\'app ne doit offrir aucun moyen de contourner ce contrôle. Ne change rien d\'autre dans l\'app.',
-            '',
-            'FORMAT DE RÉPONSE : le projet COMPLET au format Bexe habituel, dans UN SEUL bloc de code ouvert et fermé par quatre accents graves, avec les lignes === BEXE:NOM ===, === BEXE:PYTHON ===, === BEXE:HTML ===, === BEXE:BIBLIOTHEQUES ===, === BEXE:ONEFILE ===, === BEXE:WINDOWED ===, === BEXE:HIDDEN ===, === BEXE:ARGUMENTS === et === BEXE:FIN ===, chacune seule sur sa ligne. Fichiers complets, jamais de « ... ». Garde la ligne HTML_PAGE = {{HTML_PAGE}} telle quelle.',
-            '',
-            '--- Module LICENCE ---',
-            kit.code
-        );
-    } else {
-        lines.push(
-            'À FAIRE :',
-            '1. Ajoute le module « Licence » ci-dessous dans le script principal, tel quel. Ne modifie jamais sa partie vérification (signature, appareil, stockage).',
-            '2. Au démarrage, avant d\'afficher l\'app : const result = await Licence.check(). Si result.ok, lance l\'app normalement.',
-            '3. Sinon, affiche un écran plein « Activer la licence » : le message Licence.reasonText(result.reason), un champ pour la clé pré-rempli avec Licence.savedKey(), et un bouton « Activer » qui appelle await Licence.activate(cle). Si la réponse est ok, lance l\'app ; sinon, affiche Licence.reasonText(reponse.reason).',
-            '4. Pendant la vérification, affiche un petit indicateur de chargement (elle dure au plus 8 secondes).',
-            '5. Dans les réglages, ou par un petit lien discret, affiche la clé active masquée (par exemple ' + product.prefix + '-••••-AB12) et un bouton « Changer de clé » qui appelle Licence.forget() puis réaffiche l\'écran d\'activation.',
-            '6. Garde exactement le style visuel de l\'app. Ne génère ni sw.js ni manifest.',
-            '',
-            'FORMAT DE RÉPONSE : la méthode par blocs habituelle, uniquement les blocs modifiés ou ajoutés.',
-            '',
-            '--- Module Licence ---',
-            kit.code
-        );
-    }
-
     return lines.join('\n');
 }
 async function licCopyKit() {
@@ -3896,16 +3870,24 @@ async function licCopyKit() {
         return;
     }
 
+    // Un EXE n'a pas besoin de kit : Bexe insère tout seul la licence à la compilation
+    if (product.type === 'exe') {
+        await uiAlert(
+            `${product.name} est un EXE : pas besoin de kit.\n\nDans Bexe, ouvre le projet, coche « 🔑 Version payante » (identifiant ${product.id}), valide, puis « Créer l'EXE ». La licence est ajoutée automatiquement.`,
+            { title: '🔌 Kit d\'intégration' }
+        );
+        return;
+    }
+
     try {
         const kit = await licAdmin('GET', '/admin/kit?product=' + encodeURIComponent(product.id));
         const prompt = licBuildKitPrompt(product, kit);
         const copied = await licCopy(prompt, `Kit d'intégration de ${product.name} copié.`);
         if (!copied) return;
-
-        const steps = kit.language === 'python'
-            ? `1. Colle-le dans l'IA qui a déjà le code de l'app.\n2. Copie sa réponse, puis dans Bexe : « Réponse IA ».\n3. Décoche « Dépôt public » (code de licence non visible), puis « Créer l'EXE ».\n4. Crée une licence ici et teste-la sur le PC.`
-            : `1. Colle-le dans l'IA qui a déjà le code de l'app.\n2. Applique sa réponse avec Bcode.\n3. Crée une licence ici et teste-la dans l'app.`;
-        await uiAlert(`Kit copié pour ${product.name}.\n\n${steps}`, { success: true, title: '🔌 Kit d\'intégration' });
+        await uiAlert(
+            `Kit copié pour ${product.name}.\n\n1. Colle-le dans l'IA qui a déjà le code de l'app.\n2. Applique sa réponse avec Bcode.\n3. Crée une licence ici et teste-la dans l'app.`,
+            { success: true, title: '🔌 Kit d\'intégration' }
+        );
     } catch (err) {
         const hint = /Route admin inconnue/.test(err.message)
             ? '\n\nTon Worker de licences est encore en v1.0.0 : touche « 📦 Installer / mettre à jour » dans 🛠️ Worker de licences.'
