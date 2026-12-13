@@ -479,6 +479,40 @@
         <p id="kv-io-status" class="text-sm text-slate-300 break-words"></p>
     </div>
 </details>
+<div data-panel="licences" class="bg-slate-800 p-3 md:p-6 rounded-xl shadow-lg border border-slate-700 mb-4 md:mb-8 space-y-3">
+    <h2 class="text-base md:text-lg font-semibold text-slate-200">🔑 Licences</h2>
+    <details class="bg-slate-900/50 border border-slate-700 rounded-xl" ontoggle="if (this.open) licRefreshSetup()">
+        <summary class="p-3 text-sm font-medium text-slate-300 cursor-pointer select-none">🛠️ Worker de licences</summary>
+        <div class="p-3 pt-0 space-y-2">
+            <p id="lic-setup-status" class="text-xs text-slate-400 whitespace-pre-wrap break-all">…</p>
+            <button onclick="licInstall()" class="w-full py-3 bg-emerald-600/20 text-emerald-300 active:bg-emerald-600/40 rounded-lg text-sm font-medium transition">📦 Installer / mettre à jour</button>
+            <button onclick="licChangePassword()" class="w-full py-3 bg-slate-700 active:bg-slate-600 rounded-lg text-sm font-medium transition">🔁 Changer le mot de passe admin</button>
+        </div>
+    </details>
+    <div id="lic-login" class="space-y-2">
+        <input type="password" id="lic-password" placeholder="Mot de passe admin des licences" autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown="if (event.key === 'Enter') licLogin()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-3 text-base focus:outline-none focus:border-orange-500">
+        <button onclick="licLogin()" class="w-full py-3 bg-orange-600 active:bg-orange-700 text-white rounded-lg text-sm font-medium transition">🔓 Ouvrir</button>
+        <p class="text-xs text-slate-500">Le mot de passe reste en mémoire pendant la session : il n'est jamais enregistré sur l'appareil.</p>
+    </div>
+    <div id="lic-main" class="hidden space-y-3">
+        <div class="flex gap-2">
+            <select id="lic-product" onchange="licSelectProduct(this.value)" class="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-3 py-3 text-base focus:outline-none focus:border-orange-500"></select>
+            <button onclick="licEditProduct(false)" title="Modifier le produit" class="shrink-0 w-12 bg-slate-700 active:bg-slate-600 rounded-lg">✏️</button>
+            <button onclick="licEditProduct(true)" title="Nouveau produit" class="shrink-0 w-12 bg-slate-700 active:bg-slate-600 rounded-lg text-lg">＋</button>
+        </div>
+        <p id="lic-product-info" class="text-xs text-slate-500"></p>
+        <div class="grid grid-cols-2 gap-2">
+            <button onclick="licCreateLicence()" class="py-3 bg-emerald-600 active:bg-emerald-700 text-white rounded-lg text-sm font-medium transition">＋ Nouvelle licence</button>
+            <button onclick="licCopyKit()" class="py-3 bg-violet-600/20 text-violet-300 active:bg-violet-600/40 rounded-lg text-sm font-medium transition">🔌 Kit d'intégration</button>
+        </div>
+        <input type="search" id="lic-search" placeholder="Rechercher une clé ou un client" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="licRenderList()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-3 text-base focus:outline-none focus:border-orange-500">
+        <div id="lic-list" class="space-y-2 max-h-[55vh] overflow-y-auto"></div>
+        <div class="grid grid-cols-2 gap-2">
+            <button onclick="licLoadLicences()" class="py-2 text-xs bg-slate-700 active:bg-slate-600 rounded-lg">↻ Actualiser</button>
+            <button onclick="licLogout()" class="py-2 text-xs bg-slate-700 active:bg-slate-600 rounded-lg">🔒 Verrouiller</button>
+        </div>
+    </div>
+</div>
 
         <!-- CONSOLE DE DÉBOGAGE INTÉGRÉE -->
 <div data-panel="console" class="bg-black border border-slate-700 rounded-xl p-4 shadow-xl">
@@ -503,7 +537,7 @@
     </div>
 </div>
 <div class="h-12 md:hidden"></div>
-<nav id="bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-3 bg-slate-900/95 backdrop-blur" style="padding-bottom: env(safe-area-inset-bottom)">
+<nav id="bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-4 bg-slate-900/95 backdrop-blur" style="padding-bottom: env(safe-area-inset-bottom)">
     <button type="button" data-nav="workers" onclick="switchPanel('workers')" class="relative flex flex-col items-center justify-center gap-0.5 py-2 border-t-2 border-orange-500 text-orange-400 text-[11px] font-medium">
         <span class="text-xl leading-none">📦</span>
         <span>Workers</span>
@@ -512,12 +546,955 @@
         <span class="text-xl leading-none">🗄️</span>
         <span>Données</span>
     </button>
+    <button type="button" data-nav="licences" onclick="switchPanel('licences')" class="relative flex flex-col items-center justify-center gap-0.5 py-2 border-t-2 border-slate-800 text-slate-400 text-[11px] font-medium">
+        <span class="text-xl leading-none">🔑</span>
+        <span>Licences</span>
+    </button>
     <button type="button" data-nav="console" onclick="switchPanel('console')" class="relative flex flex-col items-center justify-center gap-0.5 py-2 border-t-2 border-slate-800 text-slate-400 text-[11px] font-medium">
         <span class="text-xl leading-none">🖥️</span>
         <span>Console</span>
         <span id="console-dot" class="hidden absolute top-1.5 left-1/2 ml-3 w-2.5 h-2.5 rounded-full"></span>
     </button>
 </nav>
+<script type="text/plain" id="lic-worker-template">
+// Licences — Worker générique de licences (généré par Workode)
+// Liaison : LIC_KV (KV)
+// Secrets : ADMIN_PASSWORD (mot de passe admin), SIGNING_KEY (clé privée ECDSA P-256 au format JWK)
+// Routes publiques : POST /v1/activate, POST /v1/verify
+// Routes admin (en-tête Authorization: Bearer <mot de passe>) : /admin/...
+
+const VERSION = '1.0.0';
+const KEY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const PRODUCT_TYPES = ['exe', 'apk', 'pwa', 'site'];
+const MAX_LIST = 1000;
+
+const CORS_HEADERS = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Max-Age': '86400'
+};
+
+let signingKeyPromise = null;
+
+export default {
+    async fetch(request, env) {
+        if (request.method === 'OPTIONS') {
+            return new Response(null, { status: 204, headers: CORS_HEADERS });
+        }
+
+        try {
+            const url = new URL(request.url);
+            const path = url.pathname.replace(/\/+$/, '') || '/';
+
+            if (path === '/') {
+                return json({
+                    name: 'licences',
+                    version: VERSION,
+                    hasPassword: Boolean(env.ADMIN_PASSWORD),
+                    hasSigningKey: Boolean(env.SIGNING_KEY)
+                });
+            }
+
+            if (!env.LIC_KV) return json({ error: 'Liaison LIC_KV manquante.' }, 500);
+
+            if (path.startsWith('/v1/')) {
+                return await handlePublic(request, env, path.slice(4));
+            }
+
+            if (path.startsWith('/admin/')) {
+                if (!(await isAdmin(request, env))) {
+                    return json({ error: 'Mot de passe admin refusé.' }, 401);
+                }
+                return await handleAdmin(request, env, url, path.slice(7).split('/'));
+            }
+
+            return json({ error: 'Route inconnue.' }, 404);
+        } catch (err) {
+            return json({ error: err.message || 'Erreur interne.' }, err.status || 500);
+        }
+    }
+};
+
+/* ---------- Outils ---------- */
+
+function json(data, status = 200) {
+    return new Response(JSON.stringify(data), {
+        status: status,
+        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8' }
+    });
+}
+
+async function readJson(request) {
+    try {
+        return await request.json();
+    } catch (err) {
+        return {};
+    }
+}
+
+function cleanText(value, max) {
+    return String(value == null ? '' : value).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
+}
+
+function cleanProductId(value) {
+    const id = String(value || '').trim().toLowerCase();
+    return /^[a-z0-9][a-z0-9-]{1,31}$/.test(id) ? id : '';
+}
+
+function cleanKey(value) {
+    const key = String(value || '').trim().toUpperCase().replace(/\s+/g, '');
+    return /^[A-Z0-9]{2,12}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(key) ? key : '';
+}
+
+function cleanDevice(value) {
+    const device = String(value || '').trim();
+    return /^[A-Za-z0-9_-]{8,128}$/.test(device) ? device : '';
+}
+
+function cleanDate(value) {
+    if (value === null || value === '' || value === undefined) return null;
+    const text = String(value).trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || isNaN(Date.parse(text + 'T00:00:00Z'))) {
+        const err = new Error('Date invalide (format AAAA-MM-JJ).');
+        err.status = 400;
+        throw err;
+    }
+    return text;
+}
+
+function today() {
+    return new Date().toISOString().slice(0, 10);
+}
+
+function isExpired(expires) {
+    return Boolean(expires) && today() > expires;
+}
+
+function randomGroup(length) {
+    const bytes = new Uint8Array(length);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, b => KEY_ALPHABET[b % KEY_ALPHABET.length]).join('');
+}
+
+function toBase64Url(buffer) {
+    let binary = '';
+    new Uint8Array(buffer).forEach(b => { binary += String.fromCharCode(b); });
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function sha256(text) {
+    return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+}
+
+/* ---------- Stockage ---------- */
+
+function productStorageKey(id) {
+    return 'product:' + id;
+}
+
+function licenceStorageKey(product, key) {
+    return 'lic:' + product + ':' + key;
+}
+
+async function getProduct(env, id) {
+    const raw = await env.LIC_KV.get(productStorageKey(id));
+    return raw ? JSON.parse(raw) : null;
+}
+
+async function getLicence(env, product, key) {
+    const raw = await env.LIC_KV.get(licenceStorageKey(product, key));
+    return raw ? JSON.parse(raw) : null;
+}
+
+function licenceMetadata(lic) {
+    return {
+        c: lic.client.slice(0, 80),
+        s: lic.status,
+        e: lic.expires,
+        d: lic.devices.length,
+        l: lic.devices.length ? cleanText(lic.devices[0].label, 40) : '',
+        t: lic.createdAt
+    };
+}
+
+async function putLicence(env, lic) {
+    lic.updatedAt = Date.now();
+    await env.LIC_KV.put(licenceStorageKey(lic.product, lic.key), JSON.stringify(lic), {
+        metadata: licenceMetadata(lic)
+    });
+}
+
+async function listAll(env, prefix) {
+    const keys = [];
+    let cursor;
+    do {
+        const page = await env.LIC_KV.list({ prefix: prefix, cursor: cursor });
+        keys.push(...page.keys);
+        cursor = page.list_complete ? undefined : page.cursor;
+    } while (cursor && keys.length < MAX_LIST);
+    return keys;
+}
+
+/* ---------- Signature ---------- */
+
+function getSigningKey(env) {
+    if (!env.SIGNING_KEY) throw new Error('Secret SIGNING_KEY manquant.');
+    if (!signingKeyPromise) {
+        const jwk = JSON.parse(env.SIGNING_KEY);
+        signingKeyPromise = crypto.subtle.importKey(
+            'jwk',
+            jwk,
+            { name: 'ECDSA', namedCurve: 'P-256' },
+            false,
+            ['sign']
+        ).catch(err => {
+            signingKeyPromise = null;
+            throw err;
+        });
+    }
+    return signingKeyPromise;
+}
+
+async function signedAnswer(env, data) {
+    const payload = JSON.stringify({ ...data, issuedAt: Date.now() });
+    const key = await getSigningKey(env);
+    const signature = await crypto.subtle.sign(
+        { name: 'ECDSA', hash: 'SHA-256' },
+        key,
+        new TextEncoder().encode(payload)
+    );
+    return json({ payload: payload, sig: toBase64Url(signature) });
+}
+
+function publicKeyJwk(env) {
+    const jwk = JSON.parse(env.SIGNING_KEY);
+    return { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y };
+}
+
+/* ---------- Routes publiques (apps clientes) ---------- */
+
+async function handlePublic(request, env, action) {
+    if (request.method !== 'POST') return json({ error: 'Méthode non autorisée.' }, 405);
+    if (action !== 'activate' && action !== 'verify') return json({ error: 'Route inconnue.' }, 404);
+
+    const body = await readJson(request);
+    const product = cleanProductId(body.product);
+    const key = cleanKey(body.key);
+    const device = cleanDevice(body.device);
+    const nonce = cleanText(body.nonce, 64);
+
+    const answer = {
+        ok: false,
+        reason: '',
+        product: product,
+        key: key,
+        device: device,
+        nonce: nonce,
+        expires: null,
+        offlineDays: 0
+    };
+
+    if (!product || !key || !device) {
+        answer.reason = 'invalid_request';
+        return signedAnswer(env, answer);
+    }
+
+    const prod = await getProduct(env, product);
+    if (!prod) {
+        answer.reason = 'unknown_product';
+        return signedAnswer(env, answer);
+    }
+    answer.offlineDays = prod.offlineDays;
+
+    const lic = await getLicence(env, product, key);
+    if (!lic) {
+        answer.reason = 'unknown_key';
+        return signedAnswer(env, answer);
+    }
+    answer.expires = lic.expires;
+
+    if (lic.status !== 'active') {
+        answer.reason = 'revoked';
+        return signedAnswer(env, answer);
+    }
+    if (isExpired(lic.expires)) {
+        answer.reason = 'expired';
+        return signedAnswer(env, answer);
+    }
+
+    const bound = lic.devices.some(d => d.id === device);
+    if (!bound) {
+        if (action === 'verify') {
+            answer.reason = 'not_activated';
+            return signedAnswer(env, answer);
+        }
+        if (lic.devices.length >= prod.maxDevices) {
+            answer.reason = 'device_limit';
+            return signedAnswer(env, answer);
+        }
+        lic.devices.push({ id: device, label: cleanText(body.label, 60), at: Date.now() });
+        await putLicence(env, lic);
+    }
+
+    answer.ok = true;
+    return signedAnswer(env, answer);
+}
+
+/* ---------- Administration ---------- */
+
+async function isAdmin(request, env) {
+    if (!env.ADMIN_PASSWORD) throw new Error('Secret ADMIN_PASSWORD manquant.');
+    const header = request.headers.get('Authorization') || '';
+    if (!header.startsWith('Bearer ')) return false;
+
+    const given = await sha256(header.slice(7));
+    const expected = await sha256(env.ADMIN_PASSWORD);
+    let diff = 0;
+    for (let i = 0; i < expected.length; i++) diff |= given[i] ^ expected[i];
+    return diff === 0;
+}
+
+async function handleAdmin(request, env, url, parts) {
+    const method = request.method;
+    const section = parts[0];
+
+    if (section === 'ping' && method === 'GET') {
+        return json({ ok: true, version: VERSION });
+    }
+
+    if (section === 'public-key' && method === 'GET') {
+        return json({ jwk: publicKeyJwk(env) });
+    }
+
+    if (section === 'products') {
+        return handleProducts(request, env, method, parts[1]);
+    }
+
+    if (section === 'licences') {
+        return handleLicences(request, env, url, method, parts[1], parts[2]);
+    }
+
+    return json({ error: 'Route admin inconnue.' }, 404);
+}
+
+async function handleProducts(request, env, method, rawId) {
+    if (method === 'GET' && !rawId) {
+        const keys = await listAll(env, 'product:');
+        const products = keys.map(k => k.metadata).filter(Boolean);
+        products.sort((a, b) => a.name.localeCompare(b.name));
+        return json({ products: products });
+    }
+
+    const id = cleanProductId(rawId);
+    if (!id) return json({ error: 'Identifiant de produit invalide (2 à 32 caractères : a-z, 0-9, -).' }, 400);
+
+    if (method === 'PUT') {
+        const body = await readJson(request);
+        const existing = await getProduct(env, id);
+
+        const name = cleanText(body.name, 60);
+        const prefix = String(body.prefix || '').trim().toUpperCase();
+        const type = String(body.type || '').trim().toLowerCase();
+        const maxDevices = parseInt(body.maxDevices, 10);
+        const offlineDays = parseInt(body.offlineDays, 10);
+
+        if (!name) return json({ error: 'Nom du produit obligatoire.' }, 400);
+        if (!/^[A-Z0-9]{2,12}$/.test(prefix)) return json({ error: 'Préfixe invalide (2 à 12 lettres ou chiffres).' }, 400);
+        if (!PRODUCT_TYPES.includes(type)) return json({ error: 'Type invalide (exe, apk, pwa ou site).' }, 400);
+        if (!(maxDevices >= 1 && maxDevices <= 20)) return json({ error: 'Appareils par clé : entre 1 et 20.' }, 400);
+        if (!(offlineDays >= 0 && offlineDays <= 60)) return json({ error: 'Tolérance hors ligne : entre 0 et 60 jours.' }, 400);
+        if (existing && existing.prefix !== prefix) {
+            return json({ error: 'Le préfixe d\'un produit existant ne peut pas changer (les clés déjà vendues l\'utilisent).' }, 400);
+        }
+
+        const product = {
+            id: id,
+            name: name,
+            prefix: prefix,
+            type: type,
+            maxDevices: maxDevices,
+            offlineDays: offlineDays,
+            createdAt: existing ? existing.createdAt : Date.now()
+        };
+        await env.LIC_KV.put(productStorageKey(id), JSON.stringify(product), { metadata: product });
+        return json({ product: product, created: !existing });
+    }
+
+    if (method === 'DELETE') {
+        const page = await env.LIC_KV.list({ prefix: 'lic:' + id + ':', limit: 1 });
+        if (page.keys.length) {
+            return json({ error: 'Ce produit a encore des licences : supprime-les d\'abord.' }, 409);
+        }
+        await env.LIC_KV.delete(productStorageKey(id));
+        return json({ ok: true });
+    }
+
+    return json({ error: 'Méthode non autorisée.' }, 405);
+}
+
+async function handleLicences(request, env, url, method, rawProduct, rawKey) {
+    if (method === 'GET' && !rawProduct) {
+        const product = cleanProductId(url.searchParams.get('product'));
+        if (!product) return json({ error: 'Paramètre product manquant.' }, 400);
+
+        const keys = await listAll(env, 'lic:' + product + ':');
+        const licences = keys.map(k => ({
+            key: k.name.split(':')[2],
+            client: k.metadata ? k.metadata.c : '',
+            status: k.metadata ? k.metadata.s : 'active',
+            expires: k.metadata ? k.metadata.e : null,
+            devices: k.metadata ? k.metadata.d : 0,
+            deviceLabel: k.metadata ? k.metadata.l : '',
+            createdAt: k.metadata ? k.metadata.t : 0
+        }));
+        licences.sort((a, b) => b.createdAt - a.createdAt);
+        return json({ licences: licences, truncated: keys.length >= MAX_LIST });
+    }
+
+    if (method === 'POST' && !rawProduct) {
+        const body = await readJson(request);
+        const product = cleanProductId(body.product);
+        const prod = product ? await getProduct(env, product) : null;
+        if (!prod) return json({ error: 'Produit inconnu.' }, 400);
+
+        const client = cleanText(body.client, 80);
+        if (!client) return json({ error: 'Nom du client obligatoire.' }, 400);
+
+        let key = '';
+        for (let attempt = 0; attempt < 5 && !key; attempt++) {
+            const candidate = prod.prefix + '-' + randomGroup(4) + '-' + randomGroup(4);
+            if (!(await env.LIC_KV.get(licenceStorageKey(product, candidate)))) key = candidate;
+        }
+        if (!key) return json({ error: 'Impossible de générer une clé unique, réessaie.' }, 500);
+
+        const lic = {
+            key: key,
+            product: product,
+            client: client,
+            note: cleanText(body.note, 200),
+            status: 'active',
+            expires: cleanDate(body.expires),
+            devices: [],
+            createdAt: Date.now(),
+            updatedAt: Date.now()
+        };
+        await putLicence(env, lic);
+        return json({ licence: lic });
+    }
+
+    const product = cleanProductId(rawProduct);
+    const key = cleanKey(rawKey);
+    if (!product || !key) return json({ error: 'Produit ou clé invalide.' }, 400);
+
+    const lic = await getLicence(env, product, key);
+    if (!lic) return json({ error: 'Licence introuvable.' }, 404);
+
+    if (method === 'GET') {
+        return json({ licence: lic });
+    }
+
+    if (method === 'PATCH') {
+        const body = await readJson(request);
+
+        if (body.client !== undefined) {
+            const client = cleanText(body.client, 80);
+            if (!client) return json({ error: 'Nom du client obligatoire.' }, 400);
+            lic.client = client;
+        }
+        if (body.note !== undefined) lic.note = cleanText(body.note, 200);
+        if (body.expires !== undefined) lic.expires = cleanDate(body.expires);
+        if (body.status !== undefined) {
+            if (body.status !== 'active' && body.status !== 'revoked') {
+                return json({ error: 'État invalide.' }, 400);
+            }
+            lic.status = body.status;
+        }
+        if (body.unbind !== undefined) {
+            lic.devices = body.unbind === '*' ? [] : lic.devices.filter(d => d.id !== body.unbind);
+        }
+
+        await putLicence(env, lic);
+        return json({ licence: lic });
+    }
+
+    if (method === 'DELETE') {
+        await env.LIC_KV.delete(licenceStorageKey(product, key));
+        return json({ ok: true });
+    }
+
+    return json({ error: 'Méthode non autorisée.' }, 405);
+}
+</script>
+<script type="text/plain" id="lic-client-template">
+/* Licence — module client (PWA, site, APK). Généré par Workode : ne pas modifier la partie vérification. */
+const Licence = (() => {
+    const CONFIG = {
+        url: '__LIC_URL__',
+        product: '__LIC_PRODUCT__',
+        publicKey: __LIC_PUBLIC_KEY__,
+        timeoutMs: 8000
+    };
+    const STORE_KEY = 'licence:' + CONFIG.product;
+    const DEVICE_KEY = 'licence-device';
+
+    const REASONS = {
+        no_key: 'Aucune clé de licence enregistrée.',
+        invalid_request: 'Clé de licence mal formée.',
+        unknown_product: 'Produit inconnu du serveur de licences.',
+        unknown_key: 'Clé de licence inconnue.',
+        revoked: 'Cette licence a été révoquée.',
+        expired: 'Cette licence a expiré.',
+        device_limit: 'Cette clé est déjà utilisée sur le nombre maximal d\'appareils.',
+        not_activated: 'Cette licence n\'est plus activée sur cet appareil : entre de nouveau ta clé.',
+        bad_signature: 'Réponse du serveur de licences invalide.',
+        offline_expired: 'Connexion nécessaire pour vérifier la licence.',
+        network: 'Serveur de licences injoignable.'
+    };
+
+    let publicKeyPromise = null;
+
+    function getPublicKey() {
+        if (!publicKeyPromise) {
+            publicKeyPromise = crypto.subtle.importKey(
+                'jwk',
+                CONFIG.publicKey,
+                { name: 'ECDSA', namedCurve: 'P-256' },
+                false,
+                ['verify']
+            );
+        }
+        return publicKeyPromise;
+    }
+
+    function fromBase64Url(text) {
+        const base64 = text.replace(/-/g, '+').replace(/_/g, '/');
+        const padded = base64 + '='.repeat((4 - base64.length % 4) % 4);
+        return Uint8Array.from(atob(padded), c => c.charCodeAt(0));
+    }
+
+    function randomId() {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function getDeviceId() {
+        let id = '';
+        try {
+            id = localStorage.getItem(DEVICE_KEY) || '';
+            if (!id) {
+                id = randomId();
+                localStorage.setItem(DEVICE_KEY, id);
+            }
+        } catch (err) {
+            id = id || randomId();
+        }
+        return id;
+    }
+
+    function deviceLabel() {
+        const ua = navigator.userAgent || '';
+        if (/Android/i.test(ua)) return 'Android';
+        if (/iPhone|iPad/i.test(ua)) return 'iOS';
+        if (/Windows/i.test(ua)) return 'Windows';
+        if (/Mac/i.test(ua)) return 'Mac';
+        return 'Navigateur';
+    }
+
+    function readStore() {
+        try {
+            return JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+        } catch (err) {
+            return null;
+        }
+    }
+
+    function writeStore(data) {
+        try {
+            localStorage.setItem(STORE_KEY, JSON.stringify(data));
+        } catch (err) {
+            // stockage indisponible : la licence sera revérifiée en ligne
+        }
+    }
+
+    async function readSigned(answer) {
+        if (!answer || typeof answer.payload !== 'string' || typeof answer.sig !== 'string') return null;
+        try {
+            const valid = await crypto.subtle.verify(
+                { name: 'ECDSA', hash: 'SHA-256' },
+                await getPublicKey(),
+                fromBase64Url(answer.sig),
+                new TextEncoder().encode(answer.payload)
+            );
+            if (!valid) return null;
+            const data = JSON.parse(answer.payload);
+            if (data.product !== CONFIG.product || data.device !== getDeviceId()) return null;
+            return data;
+        } catch (err) {
+            return null;
+        }
+    }
+
+    async function call(action, key) {
+        const nonce = randomId();
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), CONFIG.timeoutMs);
+
+        let answer;
+        try {
+            const response = await fetch(CONFIG.url + '/v1/' + action, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    product: CONFIG.product,
+                    key: key,
+                    device: getDeviceId(),
+                    label: deviceLabel(),
+                    nonce: nonce
+                }),
+                signal: controller.signal
+            });
+            answer = await response.json();
+        } finally {
+            clearTimeout(timer);
+        }
+
+        const data = await readSigned(answer);
+        if (!data || data.nonce !== nonce) return { ok: false, reason: 'bad_signature' };
+        if (data.ok) writeStore({ key: key, payload: answer.payload, sig: answer.sig });
+        return { ok: Boolean(data.ok), reason: data.reason || '', expires: data.expires };
+    }
+
+    async function checkOffline(stored) {
+        if (!stored.payload || !stored.sig) return { ok: false, reason: 'offline_expired' };
+        const data = await readSigned(stored);
+        if (!data || !data.ok || data.key !== stored.key) return { ok: false, reason: 'bad_signature' };
+
+        const today = new Date().toISOString().slice(0, 10);
+        if (data.expires && today > data.expires) return { ok: false, reason: 'expired' };
+
+        const limit = data.issuedAt + data.offlineDays * 86400000;
+        if (Date.now() > limit || Date.now() < data.issuedAt - 86400000) {
+            return { ok: false, reason: 'offline_expired' };
+        }
+        return { ok: true, reason: '', offline: true, expires: data.expires };
+    }
+
+    async function activate(key) {
+        const clean = String(key || '').trim().toUpperCase().replace(/\s+/g, '');
+        try {
+            return await call('activate', clean);
+        } catch (err) {
+            return { ok: false, reason: 'network' };
+        }
+    }
+
+    async function check() {
+        const stored = readStore();
+        if (!stored || !stored.key) return { ok: false, reason: 'no_key' };
+
+        try {
+            const result = await call('verify', stored.key);
+            if (!result.ok && result.reason !== 'bad_signature') forget(true);
+            return result;
+        } catch (err) {
+            return checkOffline(stored);
+        }
+    }
+
+    function forget(keepKey) {
+        try {
+            const stored = readStore();
+            if (keepKey && stored && stored.key) {
+                localStorage.setItem(STORE_KEY, JSON.stringify({ key: stored.key }));
+            } else {
+                localStorage.removeItem(STORE_KEY);
+            }
+        } catch (err) {
+            // rien à effacer
+        }
+    }
+
+    function savedKey() {
+        const stored = readStore();
+        return stored && stored.key ? stored.key : '';
+    }
+
+    function reasonText(reason) {
+        return REASONS[reason] || 'Licence invalide.';
+    }
+
+    return { activate, check, forget, savedKey, reasonText };
+})();
+</script>
+<script type="text/plain" id="lic-python-template">
+# licence.py — module de licence pour les EXE Python (généré par Workode).
+# Aucune dépendance externe : HTTP via urllib, signature ECDSA P-256 vérifiée en Python pur.
+# Ne pas modifier la partie vérification.
+
+import base64
+import hashlib
+import json
+import os
+import platform
+import secrets
+import time
+import urllib.request
+
+LICENCE_URL = "__LIC_URL__"
+LICENCE_PRODUCT = "__LIC_PRODUCT__"
+LICENCE_PUBLIC_KEY = __LIC_PUBLIC_KEY__
+TIMEOUT_SECONDS = 8
+
+REASONS = {
+    "no_key": "Aucune clé de licence enregistrée.",
+    "invalid_request": "Clé de licence mal formée.",
+    "unknown_product": "Produit inconnu du serveur de licences.",
+    "unknown_key": "Clé de licence inconnue.",
+    "revoked": "Cette licence a été révoquée.",
+    "expired": "Cette licence a expiré.",
+    "device_limit": "Cette clé est déjà utilisée sur un autre PC.",
+    "not_activated": "Cette licence n'est plus activée sur ce PC : entre de nouveau ta clé.",
+    "bad_signature": "Réponse du serveur de licences invalide.",
+    "offline_expired": "Connexion Internet nécessaire pour vérifier la licence.",
+    "network": "Serveur de licences injoignable.",
+}
+
+# ---------- Vérification ECDSA P-256 (Python pur) ----------
+
+_P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
+_A = _P - 3
+_B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
+_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+_G = (
+    0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296,
+    0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5,
+)
+
+
+def _b64url_decode(text):
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def _point_add(p1, p2):
+    if p1 is None:
+        return p2
+    if p2 is None:
+        return p1
+    x1, y1 = p1
+    x2, y2 = p2
+    if x1 == x2 and (y1 + y2) % _P == 0:
+        return None
+    if p1 == p2:
+        slope = (3 * x1 * x1 + _A) * pow(2 * y1, -1, _P) % _P
+    else:
+        slope = (y2 - y1) * pow(x2 - x1, -1, _P) % _P
+    x3 = (slope * slope - x1 - x2) % _P
+    return (x3, (slope * (x1 - x3) - y1) % _P)
+
+
+def _point_mul(k, point):
+    result = None
+    addend = point
+    while k:
+        if k & 1:
+            result = _point_add(result, addend)
+        addend = _point_add(addend, addend)
+        k >>= 1
+    return result
+
+
+def _verify_signature(payload, signature_b64):
+    try:
+        qx = int.from_bytes(_b64url_decode(LICENCE_PUBLIC_KEY["x"]), "big")
+        qy = int.from_bytes(_b64url_decode(LICENCE_PUBLIC_KEY["y"]), "big")
+        if (qy * qy - (qx * qx * qx + _A * qx + _B)) % _P != 0:
+            return False
+
+        raw = _b64url_decode(signature_b64)
+        if len(raw) != 64:
+            return False
+        r = int.from_bytes(raw[:32], "big")
+        s = int.from_bytes(raw[32:], "big")
+        if not (1 <= r < _N and 1 <= s < _N):
+            return False
+
+        e = int.from_bytes(hashlib.sha256(payload.encode("utf-8")).digest(), "big")
+        w = pow(s, -1, _N)
+        point = _point_add(_point_mul(e * w % _N, _G), _point_mul(r * w % _N, (qx, qy)))
+        return point is not None and point[0] % _N == r
+    except Exception:
+        return False
+
+
+# ---------- Appareil et stockage ----------
+
+def _storage_path():
+    base = os.environ.get("APPDATA") or os.path.expanduser("~")
+    folder = os.path.join(base, LICENCE_PRODUCT)
+    os.makedirs(folder, exist_ok=True)
+    return os.path.join(folder, "licence.json")
+
+
+def device_id():
+    raw = ""
+    try:
+        import winreg
+
+        with winreg.OpenKey(
+            winreg.HKEY_LOCAL_MACHINE,
+            r"SOFTWARE\Microsoft\Cryptography",
+            0,
+            winreg.KEY_READ | winreg.KEY_WOW64_64KEY,
+        ) as key:
+            raw = winreg.QueryValueEx(key, "MachineGuid")[0]
+    except Exception:
+        import uuid
+
+        raw = "%s-%s" % (uuid.getnode(), platform.node())
+    return hashlib.sha256((LICENCE_PRODUCT + ":" + raw).encode("utf-8")).hexdigest()[:40]
+
+
+def _read_store():
+    try:
+        with open(_storage_path(), "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def _write_store(data):
+    try:
+        with open(_storage_path(), "w", encoding="utf-8") as f:
+            json.dump(data, f)
+    except Exception:
+        pass
+
+
+def _read_signed(answer):
+    if not isinstance(answer, dict):
+        return None
+    payload = answer.get("payload")
+    sig = answer.get("sig")
+    if not isinstance(payload, str) or not isinstance(sig, str):
+        return None
+    if not _verify_signature(payload, sig):
+        return None
+    try:
+        data = json.loads(payload)
+    except Exception:
+        return None
+    if data.get("product") != LICENCE_PRODUCT or data.get("device") != device_id():
+        return None
+    return data
+
+
+# ---------- API ----------
+
+def _call(action, key):
+    nonce = secrets.token_hex(16)
+    body = json.dumps({
+        "product": LICENCE_PRODUCT,
+        "key": key,
+        "device": device_id(),
+        "label": platform.node()[:60],
+        "nonce": nonce,
+    }).encode("utf-8")
+    request = urllib.request.Request(
+        LICENCE_URL + "/v1/" + action,
+        data=body,
+        headers={"Content-Type": "application/json", "User-Agent": "Licence/1.0"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        answer = json.loads(response.read().decode("utf-8"))
+
+    data = _read_signed(answer)
+    if not data or data.get("nonce") != nonce:
+        return {"ok": False, "reason": "bad_signature"}
+    if data.get("ok"):
+        _write_store({"key": key, "payload": answer["payload"], "sig": answer["sig"]})
+    return {"ok": bool(data.get("ok")), "reason": data.get("reason") or "", "expires": data.get("expires")}
+
+
+def _check_offline(stored):
+    if not stored.get("payload") or not stored.get("sig"):
+        return {"ok": False, "reason": "offline_expired"}
+    data = _read_signed(stored)
+    if not data or not data.get("ok") or data.get("key") != stored.get("key"):
+        return {"ok": False, "reason": "bad_signature"}
+
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    if data.get("expires") and today > data["expires"]:
+        return {"ok": False, "reason": "expired"}
+
+    now_ms = time.time() * 1000
+    limit = data["issuedAt"] + data["offlineDays"] * 86400000
+    if now_ms > limit or now_ms < data["issuedAt"] - 86400000:
+        return {"ok": False, "reason": "offline_expired"}
+    return {"ok": True, "reason": "", "offline": True, "expires": data.get("expires")}
+
+
+def activate(key):
+    clean = "".join(str(key or "").split()).upper()
+    try:
+        return _call("activate", clean)
+    except Exception:
+        return {"ok": False, "reason": "network"}
+
+
+def check():
+    stored = _read_store()
+    if not stored or not stored.get("key"):
+        return {"ok": False, "reason": "no_key"}
+    try:
+        result = _call("verify", stored["key"])
+    except Exception:
+        return _check_offline(stored)
+    if not result["ok"] and result["reason"] != "bad_signature":
+        _write_store({"key": stored["key"]})
+    return result
+
+
+def saved_key():
+    stored = _read_store()
+    return stored.get("key", "") if stored else ""
+
+
+def reason_text(reason):
+    return REASONS.get(reason, "Licence invalide.")
+
+
+def ask_key_tk(message):
+    """Fenêtre simple pour saisir la clé. Renvoie la clé tapée, ou None si annulé."""
+    import tkinter
+    from tkinter import simpledialog
+
+    root = tkinter.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    try:
+        return simpledialog.askstring(
+            "Licence",
+            message + "\n\nEntre ta clé de licence :",
+            initialvalue=saved_key(),
+            parent=root,
+        )
+    finally:
+        root.destroy()
+
+
+def ensure_licence(ask_key=ask_key_tk):
+    """À appeler au démarrage. Renvoie True si l'app peut se lancer, False sinon."""
+    result = check()
+    while not result["ok"]:
+        key = ask_key(reason_text(result["reason"]))
+        if not key:
+            return False
+        result = activate(key)
+    return True
+</script>
 
     <!-- Script Logique & Console Interceptor -->
     <script>
@@ -1891,6 +2868,983 @@ async function getWorkersSubdomain() {
     const data = await cfRequest('/workers/subdomain');
     wsState.subdomain = data.result.subdomain || '';
     return wsState.subdomain;
+}
+const LIC_WORKER_NAME = 'licences';
+const LIC_KV_TITLE = 'licences';
+const LIC_TYPES = {
+    exe: 'EXE Windows (Python)',
+    apk: 'APK Android (HTML)',
+    pwa: 'PWA',
+    site: 'Site web'
+};
+const licState = {
+    url: '',
+    password: '',
+    products: [],
+    product: '',
+    licences: [],
+    truncated: false
+};
+function licTemplate(id) {
+    const el = document.getElementById(id);
+    if (!el) throw new Error(`Modèle "${id}" introuvable dans la page.`);
+    return el.textContent.trim() + '\n';
+}
+async function licWorkerUrl() {
+    if (licState.url) return licState.url;
+
+    try {
+        licState.url = localStorage.getItem('lic_worker_url') || '';
+    } catch (err) {
+        licState.url = '';
+    }
+    if (licState.url) return licState.url;
+
+    const subdomain = await getWorkersSubdomain();
+    if (!subdomain) throw new Error('Aucun sous-domaine workers.dev sur ce compte.');
+    licState.url = `https://${LIC_WORKER_NAME}.${subdomain}.workers.dev`;
+
+    try {
+        localStorage.setItem('lic_worker_url', licState.url);
+    } catch (err) {
+        // l'adresse sera recalculée à la prochaine ouverture
+    }
+    return licState.url;
+}
+async function licAdmin(method, path, body) {
+    if (!licState.password) throw new Error('Ouvre d\'abord l\'onglet avec le mot de passe admin.');
+
+    const url = await licWorkerUrl();
+    const options = { method: method, headers: { 'Authorization': 'Bearer ' + licState.password } };
+    if (body !== undefined) {
+        options.headers['Content-Type'] = 'application/json';
+        options.body = JSON.stringify(body);
+    }
+
+    let response;
+    try {
+        response = await fetch(url + path, options);
+    } catch (err) {
+        throw new Error('Worker de licences injoignable (' + err.message + '). Est-il installé ?');
+    }
+
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+        licLogout();
+        throw new Error('Mot de passe admin refusé.');
+    }
+    if (!response.ok) throw new Error(data.error || `Erreur HTTP ${response.status}`);
+    return data;
+}
+function licOverlay(titleText) {
+    const overlay = document.createElement('div');
+    overlay.className = 'lic-overlay fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4';
+
+    const panel = document.createElement('div');
+    panel.className = 'w-full max-w-lg bg-slate-800 border border-slate-700 rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[90vh] overflow-y-auto';
+
+    const header = document.createElement('div');
+    header.className = 'sticky top-0 z-10 flex items-center justify-between gap-2 px-4 py-3 bg-slate-800 border-b border-slate-700';
+
+    const title = document.createElement('h3');
+    title.className = 'text-base font-semibold text-slate-100 break-all';
+    title.textContent = titleText;
+    header.appendChild(title);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.textContent = '✕';
+    closeBtn.title = 'Fermer';
+    closeBtn.className = 'shrink-0 w-10 h-10 flex items-center justify-center bg-slate-700 active:bg-slate-600 text-slate-200 rounded-lg text-lg';
+    header.appendChild(closeBtn);
+
+    const body = document.createElement('div');
+    body.className = 'p-4 space-y-3';
+
+    panel.appendChild(header);
+    panel.appendChild(body);
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+
+    return { overlay: overlay, body: body, closeBtn: closeBtn, close: () => overlay.remove() };
+}
+function licForm(titleText, fields, okText) {
+    return new Promise(resolve => {
+        const ui = licOverlay(titleText);
+        const inputs = {};
+
+        const finish = (result) => {
+            ui.close();
+            resolve(result);
+        };
+        ui.closeBtn.onclick = () => finish(null);
+        ui.overlay.addEventListener('click', (e) => {
+            if (e.target === ui.overlay) finish(null);
+        });
+
+        fields.forEach(field => {
+            const wrap = document.createElement('label');
+            wrap.className = 'block';
+
+            const label = document.createElement('span');
+            label.className = 'block text-[11px] uppercase tracking-wider text-slate-500 mb-1';
+            label.textContent = field.label;
+            wrap.appendChild(label);
+
+            let input;
+            if (field.type === 'select') {
+                input = document.createElement('select');
+                Object.entries(field.options).forEach(([value, text]) => {
+                    const opt = document.createElement('option');
+                    opt.value = value;
+                    opt.textContent = text;
+                    input.appendChild(opt);
+                });
+            } else {
+                input = document.createElement('input');
+                input.type = field.type || 'text';
+                input.autocapitalize = 'off';
+                input.autocomplete = 'off';
+                input.spellcheck = false;
+                if (field.placeholder) input.placeholder = field.placeholder;
+                if (field.type === 'number') {
+                    input.inputMode = 'numeric';
+                    if (field.min !== undefined) input.min = field.min;
+                    if (field.max !== undefined) input.max = field.max;
+                }
+            }
+            input.value = field.value == null ? '' : field.value;
+            if (field.disabled) input.disabled = true;
+            input.className = 'w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-3 text-base focus:outline-none focus:border-orange-500 disabled:opacity-50' + (field.mono ? ' font-mono' : '');
+            wrap.appendChild(input);
+
+            if (field.help) {
+                const help = document.createElement('span');
+                help.className = 'block text-xs text-slate-500 mt-1';
+                help.textContent = field.help;
+                wrap.appendChild(help);
+            }
+
+            inputs[field.name] = input;
+            ui.body.appendChild(wrap);
+        });
+
+        const buttons = document.createElement('div');
+        buttons.className = 'grid grid-cols-2 gap-2 pt-2';
+
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.textContent = 'Annuler';
+        cancel.className = 'py-3 bg-slate-700 active:bg-slate-600 text-white rounded-lg text-sm font-medium transition';
+        cancel.onclick = () => finish(null);
+
+        const ok = document.createElement('button');
+        ok.type = 'button';
+        ok.textContent = okText || 'Valider';
+        ok.className = 'py-3 bg-orange-600 active:bg-orange-700 text-white rounded-lg text-sm font-medium transition';
+        ok.onclick = () => {
+            const values = {};
+            Object.entries(inputs).forEach(([name, input]) => {
+                values[name] = input.value.trim();
+            });
+            finish(values);
+        };
+
+        buttons.appendChild(cancel);
+        buttons.appendChild(ok);
+        ui.body.appendChild(buttons);
+
+        const first = ui.body.querySelector('input:not([disabled]), select');
+        if (first) setTimeout(() => first.focus(), 50);
+    });
+}
+async function licAskNewPassword(titleText) {
+    const values = await licForm(titleText, [
+        { name: 'first', label: 'Nouveau mot de passe admin', type: 'password', help: '12 caractères minimum. Il n\'est enregistré que comme secret du Worker, jamais dans Workode.' },
+        { name: 'second', label: 'Confirmation', type: 'password' }
+    ], 'Enregistrer');
+    if (!values) return null;
+
+    if (values.first.length < 12) {
+        await uiAlert('Le mot de passe doit faire au moins 12 caractères.', { error: true });
+        return null;
+    }
+    if (values.first !== values.second) {
+        await uiAlert('Les deux mots de passe ne sont pas identiques.', { error: true });
+        return null;
+    }
+    return values.first;
+}
+async function licCopy(text, doneMessage) {
+    try {
+        await navigator.clipboard.writeText(text);
+        console.success(doneMessage);
+        return true;
+    } catch (err) {
+        console.warn('Copie automatique impossible, texte affiché pour une copie manuelle.');
+    }
+
+    const ui = licOverlay('📋 Copie manuelle');
+    ui.closeBtn.onclick = ui.close;
+
+    const area = document.createElement('textarea');
+    area.readOnly = true;
+    area.rows = 12;
+    area.value = text;
+    area.className = 'w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-sm font-mono text-emerald-400';
+    ui.body.appendChild(area);
+
+    const hint = document.createElement('p');
+    hint.className = 'text-xs text-slate-400';
+    hint.textContent = 'Appuie longuement dans la zone, « Tout sélectionner », puis « Copier ».';
+    ui.body.appendChild(hint);
+
+    setTimeout(() => {
+        area.focus();
+        area.select();
+    }, 50);
+    return false;
+}
+async function licGenerateSigningKey() {
+    const pair = await crypto.subtle.generateKey(
+        { name: 'ECDSA', namedCurve: 'P-256' },
+        true,
+        ['sign', 'verify']
+    );
+    const jwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+    return JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y, d: jwk.d });
+}
+async function licPutSecret(name, value) {
+    await cfRequest(`/workers/scripts/${LIC_WORKER_NAME}/secrets`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name, text: value, type: 'secret_text' })
+    });
+}
+async function licEnsureKv() {
+    await fetchKvNamespaces();
+    if (kvState.namespacesError) {
+        throw new Error('Liste des namespaces KV indisponible : ' + kvState.namespacesError);
+    }
+
+    const found = kvNamespaces.find(ns => ns.title === LIC_KV_TITLE);
+    if (found) return found.id;
+
+    console.log(`Création du namespace KV "${LIC_KV_TITLE}"...`);
+    const data = await cfRequest('/storage/kv/namespaces', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: LIC_KV_TITLE })
+    });
+    kvNamespaces.push({ id: data.result.id, title: data.result.title });
+    console.success(`Namespace KV "${LIC_KV_TITLE}" créé.`);
+    return data.result.id;
+}
+async function licDeployWorker(exists) {
+    const kvId = await licEnsureKv();
+
+    let compatibilityDate = new Date().toISOString().slice(0, 10);
+    let compatibilityFlags = [];
+
+    if (exists) {
+        try {
+            const settings = await cfRequest(`/workers/scripts/${LIC_WORKER_NAME}/settings`);
+            compatibilityDate = settings.result.compatibility_date || compatibilityDate;
+            compatibilityFlags = settings.result.compatibility_flags || [];
+        } catch (err) {
+            console.warn('Réglages du Worker de licences illisibles, valeurs par défaut utilisées :', err.message);
+        }
+        await backupCurrentCode(LIC_WORKER_NAME);
+    }
+
+    const metadata = {
+        main_module: 'index.js',
+        compatibility_date: compatibilityDate,
+        compatibility_flags: compatibilityFlags,
+        bindings: [
+            { type: 'kv_namespace', name: 'LIC_KV', namespace_id: kvId }
+        ],
+        keep_bindings: ['secret_text']
+    };
+
+    const formData = new FormData();
+    formData.append('index.js', new Blob([licTemplate('lic-worker-template')], { type: 'application/javascript+module' }), 'index.js');
+    formData.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }), 'metadata.json');
+
+    console.log(`Déploiement du Worker "${LIC_WORKER_NAME}"...`);
+    const response = await cfFetch(`/workers/scripts/${LIC_WORKER_NAME}`, { method: 'PUT', body: formData });
+    const raw = await response.text();
+
+    let data;
+    try {
+        data = JSON.parse(raw);
+    } catch (err) {
+        throw new Error(`Réponse non JSON du proxy (HTTP ${response.status}) : ${raw.slice(0, 180)}`);
+    }
+    if (!data.success) {
+        throw new Error(data.errors?.[0]?.message || JSON.stringify(data.errors));
+    }
+
+    try {
+        await cfRequest(`/workers/scripts/${LIC_WORKER_NAME}/subdomain`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: true })
+        });
+    } catch (err) {
+        console.warn('Publication workers.dev non activée :', err.message);
+    }
+
+    console.success(`Worker "${LIC_WORKER_NAME}" déployé.`);
+}
+async function licWorkerStatus() {
+    const url = await licWorkerUrl();
+    for (let i = 0; i < 8; i++) {
+        try {
+            const response = await fetch(url + '/');
+            if (response.ok) {
+                const data = await response.json();
+                if (data.name === 'licences') return data;
+            }
+        } catch (err) {
+            // pas encore propagé, on réessaie
+        }
+        await new Promise(resolve => setTimeout(resolve, 2000));
+    }
+    return null;
+}
+async function licInstall() {
+    const { accountId, apiToken } = getCredentials();
+    if (!accountId || !apiToken) {
+        await uiAlert('Configure d\'abord ton Account ID et ton token Cloudflare.', { error: true });
+        return;
+    }
+
+    let exists = false;
+    try {
+        exists = (await cfFetch(`/workers/scripts/${LIC_WORKER_NAME}/settings`)).ok;
+    } catch (err) {
+        await uiAlert('Impossible de vérifier le Worker de licences : ' + err.message, { error: true });
+        return;
+    }
+
+    let password = null;
+    if (exists) {
+        const ok = await uiConfirm(
+            `Le Worker "${LIC_WORKER_NAME}" existe déjà.\nMettre à jour son code ?\n\nLes licences, le mot de passe admin et la clé de signature sont conservés.`,
+            { okText: 'Mettre à jour' }
+        );
+        if (!ok) return;
+    } else {
+        password = await licAskNewPassword('🔑 Installer le Worker de licences');
+        if (!password) return;
+    }
+
+    try {
+        await licDeployWorker(exists);
+
+        if (password) {
+            console.log('Enregistrement des secrets du Worker de licences...');
+            await licPutSecret('ADMIN_PASSWORD', password);
+            await licPutSecret('SIGNING_KEY', await licGenerateSigningKey());
+            console.success('Mot de passe admin et clé de signature enregistrés comme secrets.');
+        }
+
+        const status = await licWorkerStatus();
+        if (!status) {
+            console.warn('Le Worker de licences ne répond pas encore sur workers.dev : réessaie dans une minute.');
+        } else if (!status.hasSigningKey || !status.hasPassword) {
+            await licRepairSecrets(status);
+        }
+
+        licRefreshSetup();
+        await uiAlert(
+            exists
+                ? 'Worker de licences mis à jour.'
+                : 'Worker de licences installé.\n\nTape ton mot de passe admin dans l\'onglet Licences pour commencer.',
+            { success: true, title: '🔑 Licences' }
+        );
+    } catch (err) {
+        console.error('Erreur d\'installation des licences :', err.message);
+        await uiAlert('Erreur : ' + err.message, { error: true, title: '⚠️ Licences' });
+    }
+}
+async function licRepairSecrets(status) {
+    if (!status.hasPassword) {
+        const password = await licAskNewPassword('🔑 Mot de passe admin manquant');
+        if (password) {
+            await licPutSecret('ADMIN_PASSWORD', password);
+            console.success('Mot de passe admin enregistré.');
+        }
+    }
+    if (!status.hasSigningKey) {
+        await licPutSecret('SIGNING_KEY', await licGenerateSigningKey());
+        console.success('Clé de signature générée et enregistrée.');
+    }
+}
+async function licChangePassword() {
+    const { accountId, apiToken } = getCredentials();
+    if (!accountId || !apiToken) {
+        await uiAlert('Configure d\'abord ton Account ID et ton token Cloudflare.', { error: true });
+        return;
+    }
+
+    const password = await licAskNewPassword('🔁 Changer le mot de passe admin');
+    if (!password) return;
+
+    try {
+        await licPutSecret('ADMIN_PASSWORD', password);
+        licLogout();
+        console.success('Mot de passe admin des licences changé.');
+        await uiAlert('Mot de passe changé. Rouvre l\'onglet avec le nouveau mot de passe.', { success: true });
+    } catch (err) {
+        await uiAlert('Erreur : ' + err.message, { error: true });
+    }
+}
+async function licRefreshSetup() {
+    const el = document.getElementById('lic-setup-status');
+    if (!el) return;
+    el.textContent = 'Vérification…';
+
+    try {
+        const url = await licWorkerUrl();
+        let text = 'Adresse : ' + url + '\n';
+        try {
+            const response = await fetch(url + '/');
+            const data = await response.json();
+            if (data.name !== 'licences') throw new Error('réponse inattendue');
+            text += `État : installé (v${data.version})`;
+            if (!data.hasPassword || !data.hasSigningKey) text += ' — secrets incomplets : touche « Installer / mettre à jour »';
+        } catch (err) {
+            text += 'État : pas encore installé ou injoignable.';
+        }
+        el.textContent = text;
+    } catch (err) {
+        el.textContent = 'Adresse inconnue : ' + err.message;
+    }
+}
+async function licLogin() {
+    const input = document.getElementById('lic-password');
+    const password = input.value;
+    if (!password) {
+        await uiAlert('Tape le mot de passe admin des licences.', { error: true });
+        return;
+    }
+
+    licState.password = password;
+    try {
+        await licAdmin('GET', '/admin/ping');
+        input.value = '';
+        console.success('Onglet Licences ouvert.');
+        licRender();
+        await licLoadProducts();
+    } catch (err) {
+        licState.password = '';
+        licRender();
+        await uiAlert(err.message, { error: true, title: '🔑 Licences' });
+    }
+}
+function licLogout() {
+    licState.password = '';
+    licState.products = [];
+    licState.licences = [];
+    licState.product = '';
+    document.querySelectorAll('.lic-overlay').forEach(el => el.remove());
+    licRender();
+}
+function licRender() {
+    const login = document.getElementById('lic-login');
+    const main = document.getElementById('lic-main');
+    if (!login || !main) return;
+
+    const open = Boolean(licState.password);
+    login.classList.toggle('hidden', open);
+    main.classList.toggle('hidden', !open);
+    if (!open) return;
+
+    const select = document.getElementById('lic-product');
+    select.innerHTML = '';
+    if (!licState.products.length) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'Aucun produit : touche ＋';
+        select.appendChild(opt);
+    }
+    licState.products.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = `${p.name} (${p.prefix})`;
+        select.appendChild(opt);
+    });
+    select.value = licState.product;
+
+    const product = licCurrentProduct();
+    document.getElementById('lic-product-info').textContent = product
+        ? `${LIC_TYPES[product.type] || product.type} · ${product.maxDevices} appareil(s) par clé · ${product.offlineDays} j hors ligne · id : ${product.id}`
+        : '';
+
+    licRenderList();
+}
+function licCurrentProduct() {
+    return licState.products.find(p => p.id === licState.product) || null;
+}
+async function licLoadProducts() {
+    try {
+        const data = await licAdmin('GET', '/admin/products');
+        licState.products = data.products || [];
+
+        let remembered = '';
+        try {
+            remembered = localStorage.getItem('lic_product') || '';
+        } catch (err) {
+            remembered = '';
+        }
+        const ids = licState.products.map(p => p.id);
+        licState.product = ids.includes(licState.product) ? licState.product
+            : (ids.includes(remembered) ? remembered : (ids[0] || ''));
+
+        licRender();
+        await licLoadLicences();
+    } catch (err) {
+        console.error('Produits indisponibles :', err.message);
+    }
+}
+async function licSelectProduct(id) {
+    licState.product = id;
+    try {
+        localStorage.setItem('lic_product', id);
+    } catch (err) {
+        // choix non mémorisé
+    }
+    licState.licences = [];
+    licRender();
+    await licLoadLicences();
+}
+async function licEditProduct(isNew) {
+    const current = isNew ? null : licCurrentProduct();
+    if (!isNew && !current) {
+        await uiAlert('Aucun produit sélectionné.', { error: true });
+        return;
+    }
+
+    const values = await licForm(isNew ? '＋ Nouveau produit' : '✏️ Produit ' + current.name, [
+        { name: 'name', label: 'Nom affiché', value: current ? current.name : '', placeholder: 'Remota' },
+        { name: 'id', label: 'Identifiant (définitif)', value: current ? current.id : '', placeholder: 'remota', mono: true, disabled: !isNew, help: 'Minuscules, chiffres et tirets. Il est écrit dans l\'app : il ne change plus ensuite.' },
+        { name: 'prefix', label: 'Préfixe des clés (définitif)', value: current ? current.prefix : '', placeholder: 'REMOTA', mono: true, disabled: !isNew, help: 'Les clés auront la forme PREFIXE-XXXX-XXXX.' },
+        { name: 'type', label: 'Type d\'application', type: 'select', options: LIC_TYPES, value: current ? current.type : 'pwa' },
+        { name: 'maxDevices', label: 'Appareils par clé', type: 'number', min: 1, max: 20, value: current ? current.maxDevices : 1 },
+        { name: 'offlineDays', label: 'Tolérance hors ligne (jours)', type: 'number', min: 0, max: 60, value: current ? current.offlineDays : 7 }
+    ], isNew ? 'Créer' : 'Enregistrer');
+    if (!values) return;
+
+    const id = (isNew ? values.id : current.id).toLowerCase();
+    const prefix = (isNew ? values.prefix : current.prefix).toUpperCase();
+
+    try {
+        const data = await licAdmin('PUT', '/admin/products/' + encodeURIComponent(id), {
+            name: values.name,
+            prefix: prefix,
+            type: values.type,
+            maxDevices: values.maxDevices,
+            offlineDays: values.offlineDays
+        });
+        if (isNew && !data.created) {
+            await uiAlert(`Le produit "${id}" existait déjà : ses réglages ont été mis à jour.`);
+        }
+        console.success(`Produit "${data.product.name}" enregistré.`);
+        licState.product = data.product.id;
+        try {
+            localStorage.setItem('lic_product', data.product.id);
+        } catch (err) {
+            // choix non mémorisé
+        }
+        await licLoadProducts();
+    } catch (err) {
+        await uiAlert(err.message, { error: true, title: '⚠️ Produit' });
+    }
+}
+async function licLoadLicences() {
+    if (!licState.product) {
+        licState.licences = [];
+        licRenderList();
+        return;
+    }
+
+    const list = document.getElementById('lic-list');
+    if (list) list.innerHTML = '<p class="text-slate-500 text-sm italic">Chargement…</p>';
+
+    try {
+        const data = await licAdmin('GET', '/admin/licences?product=' + encodeURIComponent(licState.product));
+        licState.licences = data.licences || [];
+        licState.truncated = Boolean(data.truncated);
+    } catch (err) {
+        licState.licences = [];
+        console.error('Licences indisponibles :', err.message);
+    }
+    licRenderList();
+}
+function licToday() {
+    return new Date().toISOString().slice(0, 10);
+}
+function licStatusInfo(lic) {
+    const deviceCount = Array.isArray(lic.devices) ? lic.devices.length : (lic.devices || 0);
+    if (lic.status === 'revoked') return { text: '⛔ Révoquée', cls: 'bg-red-900/40 text-red-300' };
+    if (lic.expires && licToday() > lic.expires) return { text: '⌛ Expirée', cls: 'bg-amber-900/40 text-amber-300' };
+    if (deviceCount === 0) return { text: '⚪ Non activée', cls: 'bg-slate-700 text-slate-300' };
+    return { text: '🟢 Active', cls: 'bg-emerald-900/40 text-emerald-300' };
+}
+function licRenderList() {
+    const list = document.getElementById('lic-list');
+    if (!list) return;
+    list.innerHTML = '';
+
+    const product = licCurrentProduct();
+    if (!product) {
+        list.innerHTML = '<p class="text-slate-500 text-sm italic">Crée d\'abord un produit avec ＋.</p>';
+        return;
+    }
+
+    const query = (document.getElementById('lic-search').value || '').trim().toLowerCase();
+    const items = licState.licences.filter(lic =>
+        !query || lic.key.toLowerCase().includes(query) || (lic.client || '').toLowerCase().includes(query)
+    );
+
+    if (!items.length) {
+        list.innerHTML = `<p class="text-slate-500 text-sm italic">${query ? 'Aucun résultat.' : 'Aucune licence pour ce produit.'}</p>`;
+        return;
+    }
+
+    items.forEach(lic => {
+        const card = document.createElement('div');
+        card.className = 'flex items-center gap-2 p-3 bg-slate-900/60 border border-slate-700 rounded-lg active:bg-slate-900 cursor-pointer';
+        card.onclick = () => licOpenLicence(lic.key);
+
+        const info = document.createElement('div');
+        info.className = 'flex-1 min-w-0 space-y-1';
+
+        const key = document.createElement('div');
+        key.className = 'font-mono text-sm text-orange-300 truncate';
+        key.textContent = lic.key;
+        info.appendChild(key);
+
+        const client = document.createElement('div');
+        client.className = 'text-sm text-slate-200 truncate';
+        client.textContent = lic.client || '—';
+        info.appendChild(client);
+
+        const meta = document.createElement('div');
+        meta.className = 'flex flex-wrap gap-1 text-[11px]';
+
+        const status = licStatusInfo(lic);
+        const badge = document.createElement('span');
+        badge.className = 'px-1.5 py-0.5 rounded ' + status.cls;
+        badge.textContent = status.text;
+        meta.appendChild(badge);
+
+        const devices = document.createElement('span');
+        devices.className = 'px-1.5 py-0.5 rounded bg-slate-800 text-slate-400';
+        devices.textContent = `📱 ${lic.devices}/${product.maxDevices}` + (lic.deviceLabel ? ' · ' + lic.deviceLabel : '');
+        meta.appendChild(devices);
+
+        const expiry = document.createElement('span');
+        expiry.className = 'px-1.5 py-0.5 rounded bg-slate-800 text-slate-400';
+        expiry.textContent = lic.expires ? '📅 ' + lic.expires : '♾️ sans fin';
+        meta.appendChild(expiry);
+
+        info.appendChild(meta);
+        card.appendChild(info);
+
+        const copy = document.createElement('button');
+        copy.type = 'button';
+        copy.title = 'Copier la clé';
+        copy.textContent = '📋';
+        copy.className = 'shrink-0 w-11 h-11 flex items-center justify-center bg-slate-700 active:bg-slate-600 rounded-lg';
+        copy.onclick = (e) => {
+            e.stopPropagation();
+            licCopy(lic.key, `Clé ${lic.key} copiée.`);
+        };
+        card.appendChild(copy);
+
+        list.appendChild(card);
+    });
+
+    if (licState.truncated) {
+        const more = document.createElement('p');
+        more.className = 'text-xs text-amber-300';
+        more.textContent = 'Seules les 1 000 premières licences sont affichées.';
+        list.appendChild(more);
+    }
+}
+function licUpsertLocal(lic) {
+    const summary = {
+        key: lic.key,
+        client: lic.client,
+        status: lic.status,
+        expires: lic.expires,
+        devices: lic.devices.length,
+        deviceLabel: lic.devices.length ? lic.devices[0].label : '',
+        createdAt: lic.createdAt
+    };
+    const index = licState.licences.findIndex(item => item.key === lic.key);
+    if (index >= 0) licState.licences[index] = summary;
+    else licState.licences.unshift(summary);
+    licRenderList();
+}
+async function licCreateLicence() {
+    const product = licCurrentProduct();
+    if (!product) {
+        await uiAlert('Crée ou choisis d\'abord un produit.', { error: true });
+        return;
+    }
+
+    const values = await licForm('＋ Licence ' + product.name, [
+        { name: 'client', label: 'Nom du client', placeholder: 'Jean Dupont' },
+        { name: 'note', label: 'Contact / note (facultatif)', placeholder: 'jean@exemple.fr, payé le 13/12' },
+        { name: 'expires', label: 'Expiration (vide = sans fin)', type: 'date' }
+    ], 'Créer la clé');
+    if (!values) return;
+
+    try {
+        const data = await licAdmin('POST', '/admin/licences', {
+            product: product.id,
+            client: values.client,
+            note: values.note,
+            expires: values.expires || null
+        });
+        licUpsertLocal(data.licence);
+        console.success(`Licence ${data.licence.key} créée pour ${data.licence.client}.`);
+
+        const copy = await uiConfirm(
+            `Clé créée pour ${data.licence.client} :\n\n${data.licence.key}`,
+            { okText: '📋 Copier', cancelText: 'Fermer', title: '🔑 Nouvelle licence' }
+        );
+        if (copy) await licCopy(data.licence.key, `Clé ${data.licence.key} copiée.`);
+    } catch (err) {
+        await uiAlert(err.message, { error: true, title: '⚠️ Licence' });
+    }
+}
+async function licPatch(key, changes, doneMessage) {
+    const data = await licAdmin('PATCH', `/admin/licences/${encodeURIComponent(licState.product)}/${encodeURIComponent(key)}`, changes);
+    licUpsertLocal(data.licence);
+    console.success(doneMessage);
+    return data.licence;
+}
+function licAddDays(expires, days) {
+    const start = expires && expires > licToday() ? expires : licToday();
+    const date = new Date(start + 'T00:00:00Z');
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+}
+async function licOpenLicence(key) {
+    let lic;
+    try {
+        const data = await licAdmin('GET', `/admin/licences/${encodeURIComponent(licState.product)}/${encodeURIComponent(key)}`);
+        lic = data.licence;
+    } catch (err) {
+        await uiAlert(err.message, { error: true });
+        return;
+    }
+
+    document.querySelectorAll('.lic-overlay').forEach(el => el.remove());
+    const product = licCurrentProduct();
+    const ui = licOverlay('🔑 ' + lic.key);
+    ui.closeBtn.onclick = ui.close;
+    ui.overlay.addEventListener('click', (e) => {
+        if (e.target === ui.overlay) ui.close();
+    });
+
+    const run = async (action) => {
+        try {
+            const updated = await action();
+            if (updated === false) return;
+            ui.close();
+            if (updated) licOpenLicence(key);
+        } catch (err) {
+            await uiAlert(err.message, { error: true });
+        }
+    };
+
+    const addLine = (label, value, extraClass) => {
+        const row = document.createElement('div');
+        row.className = 'flex justify-between gap-3 text-sm';
+        const l = document.createElement('span');
+        l.className = 'text-slate-500 shrink-0';
+        l.textContent = label;
+        const v = document.createElement('span');
+        v.className = 'text-right break-all ' + (extraClass || 'text-slate-200');
+        v.textContent = value;
+        row.appendChild(l);
+        row.appendChild(v);
+        ui.body.appendChild(row);
+    };
+
+    const addButton = (parent, text, cls, onClick) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = text;
+        btn.className = 'py-3 rounded-lg text-sm font-medium transition ' + cls;
+        btn.onclick = onClick;
+        parent.appendChild(btn);
+        return btn;
+    };
+
+    const status = licStatusInfo(lic);
+    addLine('Client', lic.client);
+    if (lic.note) addLine('Note', lic.note);
+    addLine('État', status.text);
+    addLine('Expiration', lic.expires || 'sans fin');
+    addLine('Créée le', new Date(lic.createdAt).toLocaleDateString('fr-FR'));
+
+    const devicesTitle = document.createElement('p');
+    devicesTitle.className = 'pt-2 text-[11px] uppercase tracking-wider text-slate-500';
+    devicesTitle.textContent = `Appareils liés (${lic.devices.length}/${product ? product.maxDevices : '?'})`;
+    ui.body.appendChild(devicesTitle);
+
+    if (!lic.devices.length) {
+        const none = document.createElement('p');
+        none.className = 'text-sm text-slate-500 italic';
+        none.textContent = 'Aucun : la clé n\'a pas encore été activée.';
+        ui.body.appendChild(none);
+    }
+    lic.devices.forEach(device => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-2 p-2 bg-slate-900/60 border border-slate-700 rounded-lg';
+        const text = document.createElement('div');
+        text.className = 'flex-1 min-w-0 text-xs text-slate-300';
+        text.textContent = `${device.label || 'Appareil'} · ${new Date(device.at).toLocaleDateString('fr-FR')} · ${device.id.slice(0, 8)}…`;
+        row.appendChild(text);
+        addButton(row, 'Délier', 'px-3 py-2 bg-amber-600/20 text-amber-300 active:bg-amber-600/40', () => run(async () => {
+            const ok = await uiConfirm('Délier cet appareil ? Le client devra retaper sa clé, sur ce même appareil ou sur un nouveau.', { okText: 'Délier' });
+            if (!ok) return false;
+            return licPatch(key, { unbind: device.id }, `Appareil délié de ${key}.`);
+        }));
+        ui.body.appendChild(row);
+    });
+
+    const actions = document.createElement('div');
+    actions.className = 'grid grid-cols-2 gap-2 pt-3';
+    ui.body.appendChild(actions);
+
+    addButton(actions, '📋 Copier la clé', 'col-span-2 bg-orange-600 active:bg-orange-700 text-white', () => licCopy(lic.key, `Clé ${lic.key} copiée.`));
+
+    addButton(actions, '＋30 jours', 'bg-emerald-600/20 text-emerald-300 active:bg-emerald-600/40', () => run(() =>
+        licPatch(key, { expires: licAddDays(lic.expires, 30) }, `${key} prolongée de 30 jours.`)
+    ));
+    addButton(actions, '＋1 an', 'bg-emerald-600/20 text-emerald-300 active:bg-emerald-600/40', () => run(() =>
+        licPatch(key, { expires: licAddDays(lic.expires, 365) }, `${key} prolongée d'un an.`)
+    ));
+    addButton(actions, '📅 Autre date', 'bg-slate-700 active:bg-slate-600 text-white', () => run(async () => {
+        const values = await licForm('📅 Expiration de ' + key, [
+            { name: 'expires', label: 'Nouvelle date (vide = sans fin)', type: 'date', value: lic.expires || '' }
+        ]);
+        if (!values) return false;
+        return licPatch(key, { expires: values.expires || null }, `Expiration de ${key} modifiée.`);
+    }));
+    addButton(actions, '♾️ Sans fin', 'bg-slate-700 active:bg-slate-600 text-white', () => run(() =>
+        licPatch(key, { expires: null }, `${key} n'expire plus.`)
+    ));
+    addButton(actions, '✏️ Renommer', 'bg-slate-700 active:bg-slate-600 text-white', () => run(async () => {
+        const values = await licForm('✏️ ' + key, [
+            { name: 'client', label: 'Nom du client', value: lic.client },
+            { name: 'note', label: 'Contact / note', value: lic.note || '' }
+        ]);
+        if (!values) return false;
+        return licPatch(key, { client: values.client, note: values.note }, `${key} renommée.`);
+    }));
+
+    if (lic.status === 'revoked') {
+        addButton(actions, '✅ Réactiver', 'bg-emerald-600/20 text-emerald-300 active:bg-emerald-600/40', () => run(() =>
+            licPatch(key, { status: 'active' }, `${key} réactivée.`)
+        ));
+    } else {
+        addButton(actions, '⛔ Révoquer', 'bg-red-900/40 text-red-300 active:bg-red-900/70', () => run(async () => {
+            const ok = await uiConfirm(`Révoquer ${key} ? L'app du client se bloquera dès sa prochaine vérification en ligne.`, { danger: true, okText: 'Révoquer' });
+            if (!ok) return false;
+            return licPatch(key, { status: 'revoked' }, `${key} révoquée.`);
+        }));
+    }
+
+    addButton(actions, '🗑️ Supprimer définitivement', 'col-span-2 bg-red-900/40 text-red-300 active:bg-red-900/70', () => run(async () => {
+        const ok = await uiConfirm(`Supprimer définitivement ${key} (${lic.client}) ? Cette action est irréversible.`, { danger: true, okText: 'Supprimer' });
+        if (!ok) return false;
+        await licAdmin('DELETE', `/admin/licences/${encodeURIComponent(licState.product)}/${encodeURIComponent(key)}`);
+        licState.licences = licState.licences.filter(item => item.key !== key);
+        licRenderList();
+        console.success(`Licence ${key} supprimée.`);
+        return null;
+    }));
+}
+function licBuildKitPrompt(product, url, publicKey) {
+    const isExe = product.type === 'exe';
+    const code = licTemplate(isExe ? 'lic-python-template' : 'lic-client-template')
+        .replace('__LIC_URL__', () => url)
+        .replace('__LIC_PRODUCT__', () => product.id)
+        .replace('__LIC_PUBLIC_KEY__', () => JSON.stringify(publicKey));
+
+    const lines = [
+        `Tu ajoutes un système de licence à l'application « ${product.name} » (${LIC_TYPES[product.type] || product.type}), dont tu as déjà le code.`,
+        `L'app ne doit fonctionner qu'avec une clé de licence valide, de la forme ${product.prefix}-XXXX-XXXX, liée à ${product.maxDevices} appareil(s) au maximum, avec une tolérance hors ligne de ${product.offlineDays} jour(s).`,
+        'Le serveur de licences existe déjà et fonctionne : ne le recrée pas, n\'ajoute aucun autre serveur ni aucune dépendance.',
+        ''
+    ];
+
+    if (isExe) {
+        lines.push(
+            'À FAIRE :',
+            '1. Ajoute le fichier licence.py ci-dessous, dans le même dossier que le script principal, tel quel. Ne modifie jamais sa partie vérification (signature, appareil, stockage).',
+            '2. Tout au début du point d\'entrée, avant de lancer le serveur, la fenêtre ou le moindre traitement :',
+            '   import sys',
+            '   import licence',
+            '   if not licence.ensure_licence():',
+            '       sys.exit(0)',
+            '3. ensure_licence() ouvre une petite fenêtre pour saisir la clé quand il le faut. Si l\'app a déjà sa propre fenêtre de démarrage, passe ta fonction : licence.ensure_licence(ask_key=ma_fonction), où ma_fonction(message) affiche le message, demande la clé et renvoie la clé tapée, ou None si l\'utilisateur annule.',
+            '4. licence.py n\'utilise que la bibliothèque standard de Python (tkinter compris). Vérifie que la compilation en EXE l\'inclut bien.',
+            '5. La partie HTML de l\'app ne doit offrir aucun moyen de contourner ce contrôle.',
+            '',
+            'FORMAT DE RÉPONSE : la méthode par blocs habituelle pour les fichiers existants (uniquement les blocs modifiés ou ajoutés), et licence.py en entier comme nouveau fichier.',
+            '',
+            '--- licence.py ---',
+            code
+        );
+    } else {
+        lines.push(
+            'À FAIRE :',
+            '1. Ajoute le module « Licence » ci-dessous dans le script principal, tel quel. Ne modifie jamais sa partie vérification (signature, appareil, stockage).',
+            '2. Au démarrage, avant d\'afficher l\'app : const result = await Licence.check(). Si result.ok, lance l\'app normalement.',
+            '3. Sinon, affiche un écran plein « Activer la licence » : le message Licence.reasonText(result.reason), un champ pour la clé pré-rempli avec Licence.savedKey(), et un bouton « Activer » qui appelle await Licence.activate(cle). Si la réponse est ok, lance l\'app ; sinon, affiche Licence.reasonText(reponse.reason).',
+            '4. Pendant la vérification, affiche un petit indicateur de chargement (elle dure au plus 8 secondes).',
+            '5. Dans les réglages, ou par un petit lien discret, affiche la clé active masquée (par exemple ' + product.prefix + '-••••-AB12) et un bouton « Changer de clé » qui appelle Licence.forget() puis réaffiche l\'écran d\'activation.',
+            '6. Garde exactement le style visuel de l\'app. Ne génère ni sw.js ni manifest.',
+            '',
+            'FORMAT DE RÉPONSE : la méthode par blocs habituelle, uniquement les blocs modifiés ou ajoutés.',
+            '',
+            '--- Module Licence ---',
+            code
+        );
+    }
+
+    return lines.join('\n');
+}
+async function licCopyKit() {
+    const product = licCurrentProduct();
+    if (!product) {
+        await uiAlert('Crée ou choisis d\'abord un produit.', { error: true });
+        return;
+    }
+
+    try {
+        const url = await licWorkerUrl();
+        const data = await licAdmin('GET', '/admin/public-key');
+        const prompt = licBuildKitPrompt(product, url, data.jwk);
+        const copied = await licCopy(prompt, `Kit d'intégration de ${product.name} copié.`);
+        if (!copied) return;
+        await uiAlert(
+            `Kit copié pour ${product.name}.\n\n1. Colle-le dans l'IA qui a déjà le code de l'app.\n2. Applique sa réponse avec Bcode.\n3. Crée une licence ici et teste-la dans l'app.`,
+            { success: true, title: '🔌 Kit d\'intégration' }
+        );
+    } catch (err) {
+        await uiAlert(err.message, { error: true });
+    }
 }
 async function copyWorkerUrl() {
     const scriptName = document.getElementById('worker-name').value.trim();
